@@ -1,5 +1,6 @@
 // Desktop Mate - main process: window, tray, menus, character loading.
 const { app, BrowserWindow, ipcMain, screen, Menu, Tray, nativeImage, shell } = require('electron');
+const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
@@ -9,7 +10,7 @@ const CHAR_DIR = path.join(__dirname, 'characters');
 const SETTINGS_FILE = path.join(__dirname, 'settings.json');
 const TEST_OUT = path.join(__dirname, 'test-out');
 
-const DEFAULTS = { character: 'lumi', scale: 1, voice: true, sounds: true, walk: true };
+const DEFAULTS = { character: 'lumi', scale: 1, voice: true, sounds: true, walk: true, perch: true };
 let settings = { ...DEFAULTS };
 if (!SELFTEST) {
   try { settings = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8')) }; } catch (_) {}
@@ -108,7 +109,7 @@ function createWindow() {
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setIgnoreMouseEvents(true, { forward: true });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
-  win.once('ready-to-show', () => win.showInactive());
+  win.once('ready-to-show', () => { win.showInactive(); startHelper(); });
   win.webContents.on('console-message', (_e, level, message) => { if (SELFTEST || level >= 2) console.log('[renderer]', message); });
   win.on('closed', () => { win = null; });
 
@@ -118,6 +119,51 @@ function createWindow() {
     send('cursor', { x: c.x - b.x, y: c.y - b.y });
   }, 60);
   screen.on('display-metrics-changed', () => { if (win) send('env', envInfo()); });
+}
+
+// ---------- other windows (so the character can sit on them) ----------
+let helper = null, helperInfo = { lines: 0, windows: 0, platforms: 0 }, lastPlatforms = [];
+function computePlatforms(wins) {
+  // wins are in z-order, topmost first; keep the parts of each top edge that no higher window covers
+  const out = [];
+  wins.forEach((w, i) => {
+    let segs = [[w.x, w.x + w.width]];
+    for (let j = 0; j < i && segs.length; j++) {
+      const o = wins[j];
+      if (o.y > w.y || o.y + o.height <= w.y) continue;
+      const a = o.x, b = o.x + o.width, next = [];
+      for (const [s, e] of segs) {
+        if (b <= s || a >= e) { next.push([s, e]); continue; }
+        if (a > s) next.push([s, a]);
+        if (b < e) next.push([b, e]);
+      }
+      segs = next;
+    }
+    for (const [s, e] of segs) if (e - s >= 90) out.push({ id: w.id, wx: w.x, x1: s, x2: e, y: w.y });
+  });
+  return out;
+}
+function startHelper() {
+  if (process.platform !== 'win32' || helper) return;
+  try {
+    helper = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'windows.ps1'), String(process.pid)], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+  } catch (_) { helper = null; return; }
+  let buf = '';
+  helper.stdout.on('data', (d) => {
+    buf += d.toString();
+    const lines = buf.split(/\r?\n/); buf = lines.pop();
+    const line = lines.filter(l => l.startsWith('W:')).pop();
+    if (line === undefined) return;
+    const wins = line.slice(2).split(';').filter(Boolean).map((r) => {
+      const [id, x, y, w, h] = r.split(',').map(Number);
+      const d = screen.screenToDipRect(null, { x, y, width: w, height: h });
+      return { id, x: d.x, y: d.y, width: d.width, height: d.height };
+    });
+    lastPlatforms = computePlatforms(wins);
+    helperInfo = { lines: helperInfo.lines + 1, windows: wins.length, platforms: lastPlatforms.length };
+    if (!SELFTEST) send('platforms', settings.perch ? lastPlatforms : []);
+  });
+  helper.on('exit', () => { helper = null; });
 }
 
 // ---------- menu ----------
@@ -131,6 +177,7 @@ function buildMenu() {
     { type: 'separator' },
     { label: 'Character', submenu: chars.map(c => ({ label: c.name, type: 'radio', checked: c.id === settings.character, click: () => switchCharacter(c.id) })) },
     { label: 'Size', submenu: [['Small', 0.7], ['Medium', 1], ['Large', 1.35]].map(([label, sc]) => ({ label, type: 'radio', checked: settings.scale === sc, click: () => setScale(sc) })) },
+    { label: 'Sit on windows', type: 'checkbox', checked: settings.perch, click: (m) => { set('perch', m.checked); send('platforms', m.checked ? lastPlatforms : []); } },
     { label: 'Walk around', type: 'checkbox', checked: settings.walk, click: (m) => set('walk', m.checked) },
     { label: 'Voice', type: 'checkbox', checked: settings.voice, click: (m) => set('voice', m.checked) },
     { label: 'Sound effects', type: 'checkbox', checked: settings.sounds, click: (m) => set('sounds', m.checked) },
@@ -201,6 +248,7 @@ ipcMain.handle('test-shot', async (_e, name) => {
 ipcMain.handle('test-switch', (_e, id) => switchCharacter(id));
 ipcMain.handle('test-scale', (_e, sc) => { setScale(sc); return envInfo(); });
 ipcMain.handle('test-env', () => envInfo());
+ipcMain.handle('test-helper', () => helperInfo);
 ipcMain.on('test-done', (_e, report) => {
   fs.mkdirSync(TEST_OUT, { recursive: true });
   fs.writeFileSync(path.join(TEST_OUT, 'report.json'), JSON.stringify(report, null, 2));
@@ -214,5 +262,5 @@ if (!app.requestSingleInstanceLock() && !SELFTEST) {
 } else {
   app.whenReady().then(createWindow);
   app.on('window-all-closed', () => app.quit());
-  app.on('before-quit', () => { clearInterval(cursorTimer); clearInterval(dragTimer); });
+  app.on('before-quit', () => { clearInterval(cursorTimer); clearInterval(dragTimer); if (helper) helper.kill(); });
 }

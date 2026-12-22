@@ -15,7 +15,8 @@ Double-click **Start Desktop Mate.bat**. The first run installs Electron (needs
 |---|---|
 | Click | Waves and says something |
 | Double-click | Casts a sparkle spell |
-| Drag | Dangles from the cursor, then falls back onto the taskbar |
+| Drag | Dangles from the cursor, then falls onto the taskbar or the top of a window below her |
+| Drop above a window | Sits on its top edge with legs dangling and follows it when it moves |
 | Right-click (or the tray icon) | Menu: say something, spell, nap, character, size, walk, voice, sounds, quit |
 | Leave it alone | Walks around, talks now and then, falls asleep after 3 minutes |
 

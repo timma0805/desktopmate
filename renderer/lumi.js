@@ -72,7 +72,8 @@
 
     // legs and boots
     for (const side of [-1, 1]) {
-      let bx = side * (13 + c * 12), by = -6, lift = 0;
+      const dg = p.dangle || 0;
+      let bx = side * (13 + c * 12 * (1 - dg)) + Math.sin(t * 2.4 + side * 1.3) * 2.5 * dg, by = -6 + dg * 17, lift = 0;
       if (walking) { const s = Math.sin(wp + (side > 0 ? Math.PI : 0)); bx += s * 7; lift = Math.max(0, s) * 7; }
       if (p.hanging) { bx += Math.sin(t * 7 + side) * 3 - p.bodyRot * 20; }
       ctx.strokeStyle = '#f4ead6'; ctx.lineWidth = 9; ctx.lineCap = 'round';

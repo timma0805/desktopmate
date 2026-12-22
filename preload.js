@@ -8,12 +8,13 @@ contextBridge.exposeInMainWorld('mate', {
   contextMenu: () => ipcRenderer.send('context-menu'),
   trayIcon: (d) => ipcRenderer.send('tray-icon', d),
   readSound: (f) => ipcRenderer.invoke('read-sound', f),
-  on: (ch, cb) => { if (['cursor', 'env', 'settings', 'character', 'action'].includes(ch)) ipcRenderer.on(ch, (_e, d) => cb(d)); },
+  on: (ch, cb) => { if (['cursor', 'env', 'settings', 'character', 'action', 'platforms'].includes(ch)) ipcRenderer.on(ch, (_e, d) => cb(d)); },
   test: {
     shot: (n) => ipcRenderer.invoke('test-shot', n),
     switchChar: (id) => ipcRenderer.invoke('test-switch', id),
     scale: (s) => ipcRenderer.invoke('test-scale', s),
     env: () => ipcRenderer.invoke('test-env'),
+    helper: () => ipcRenderer.invoke('test-helper'),
     done: (r) => ipcRenderer.send('test-done', r),
   },
 });

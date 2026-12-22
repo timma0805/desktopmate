@@ -35,14 +35,33 @@
   let talking = false, talkLevel = 0, talkUntil = 0;
   const particles = [];
   const SLEEP_AFTER = 180;
-  const p = { bodyRot: 0, headRot: 0, armL: 0.45, armR: 0.15, crouch: 0, staffRot: 0.04, glow: 0.35, squash: 0, lookX: 0, lookY: 0, mouth: 0, eyeOpen: 1, eyeMode: 'normal', walkPhase: 0, walking: false, hanging: false, hatDroop: 0 };
+  const p = { bodyRot: 0, headRot: 0, armL: 0.45, armR: 0.15, crouch: 0, dangle: 0, staffRot: 0.04, glow: 0.35, squash: 0, lookX: 0, lookY: 0, mouth: 0, eyeOpen: 1, eyeMode: 'normal', walkPhase: 0, walking: false, hanging: false, hatDroop: 0 };
   const sprites = {};
   const errors = [];
   window.addEventListener('error', (e) => errors.push(String(e.message)));
 
   const floorY = () => env.wa.y + env.wa.height - Math.round(FEET * scale);
-  const minX = () => env.wa.x - 70 * scale;
-  const maxX = () => env.wa.x + env.wa.width - (W - 70) * scale;
+  // other windows she can sit on: [{id, wx, x1, x2, y}] plus the one she is on now
+  let platforms = [], support = null;
+  const feetX = () => pos.x + (W * scale) / 2;
+  function curSeg() {
+    if (!support) return null;
+    const fx = feetX();
+    return platforms.find(s => s.id === support.id && fx >= s.x1 - 6 && fx <= s.x2 + 6) || null;
+  }
+  const groundY = () => { const s = curSeg(); return s ? s.y - Math.round(FEET * scale) : floorY(); };
+  const minX = () => { const s = curSeg(); return s ? s.x1 + 22 * scale - (W * scale) / 2 : env.wa.x - 70 * scale; };
+  const maxX = () => { const s = curSeg(); return s ? s.x2 - 22 * scale - (W * scale) / 2 : env.wa.x + env.wa.width - (W - 70) * scale; };
+  function setPlatforms(list) {
+    platforms = list || [];
+    if (!support) return;
+    const same = platforms.filter(s => s.id === support.id);
+    if (!same.length) { support = null; return; }
+    const dx = same[0].wx - support.wx;
+    if (dx) { pos.x += dx; walkTarget += dx; support.wx = same[0].wx; }
+    if (!curSeg()) support = null;
+    else if (st !== 'drag' && st !== 'fall') { pos.y = groundY(); sendPos(); }
+  }
   let sentX = null, sentY = null;
   function sendPos() {
     const x = Math.round(pos.x), y = Math.round(pos.y);
@@ -186,7 +205,8 @@
 
   function update(dt) {
     stT += dt;
-    const t = now(), fl = floorY();
+    if (support && !curSeg()) support = null;
+    const t = now(), fl = groundY();
     switch (st) {
       case 'drag': {
         dragAngVel += (-dragAng * 60 - dragAngVel * 6 - dragVx * 0.012) * dt;
@@ -195,9 +215,19 @@
         break;
       }
       case 'fall': {
+        const prevFeet = pos.y + FEET * scale;
         vel.y += 2600 * scale * dt; pos.y += vel.y * dt; pos.x = clamp(pos.x + vel.x * dt, minX(), maxX());
-        if (pos.y >= fl) {
-          pos.y = fl; p.squash = clamp(vel.y / 5000, 0.08, 0.3); vel.x = vel.y = 0; sfx.thud(); setState('land');
+        const newFeet = pos.y + FEET * scale, fx = feetX(), base = floorY();
+        let land = null;
+        if (settings.perch !== false) for (const s of platforms) {
+          if (fx < s.x1 + 14 || fx > s.x2 - 14 || s.y < prevFeet - 2 || s.y > newFeet) continue;
+          if (s.y < env.wa.y + 150 * scale || s.y > base + FEET * scale - 50 * scale) continue;
+          if (!land || s.y < land.y) land = s;
+        }
+        if (land) support = { id: land.id, wx: land.wx };
+        const gy = land ? land.y - Math.round(FEET * scale) : base;
+        if (land || pos.y >= base) {
+          pos.y = gy; p.squash = clamp(vel.y / 5000, 0.08, 0.3); vel.x = vel.y = 0; sfx.thud(); setState('land');
         }
         sendPos(); break;
       }
@@ -245,7 +275,8 @@
     } else talkLevel = 0;
 
     // pose targets
-    const tg = { bodyRot: 0, headRot: Math.sin(t * 0.9) * 0.025, armL: 0.45, armR: 0.15, crouch: 0, staffRot: 0.04, glow: 0.35, hatDroop: 0 };
+    const tg = { bodyRot: 0, headRot: Math.sin(t * 0.9) * 0.025, armL: 0.45, armR: 0.15, crouch: 0, dangle: 0, staffRot: 0.04, glow: 0.35, hatDroop: 0 };
+    if (support && ['idle', 'wave', 'spell', 'sleep', 'land'].includes(st)) { tg.crouch = 1; tg.dangle = 1; }
     let eyeMode = 'normal', eyeOpen = blinkT >= 0 ? 0 : 1, mouth = talkLevel;
     p.walking = false; p.hanging = false;
     const lookAge = t - cursorMovedAt;
@@ -311,7 +342,7 @@
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
-    if (st !== 'drag' && st !== 'fall') {
+    if (st !== 'drag' && st !== 'fall' && !support) {
       ctx.fillStyle = 'rgba(20,10,40,0.2)'; ctx.beginPath(); ctx.ellipse(W / 2, FEET + 1, 50, 7, 0, 0, Math.PI * 2); ctx.fill();
     }
     ctx.save(); ctx.translate(W / 2, FEET);
@@ -350,7 +381,7 @@
   function setIgnore(b) { if (b !== ignoring) { ignoring = b; mate.setIgnore(b); } }
   window.addEventListener('mousemove', (e) => {
     if (pressed && !dragging && Math.hypot(e.screenX - pressX, e.screenY - pressY) > 4) {
-      dragging = true; interact(); mate.dragStart(); setState('drag'); dragAng = 0; dragAngVel = 0; dragVx = 0;
+      dragging = true; support = null; interact(); mate.dragStart(); setState('drag'); dragAng = 0; dragAngVel = 0; dragVx = 0;
       lastScreenX = e.screenX; lastMoveT = now(); sfx.whoosh();
       if (Math.random() < 0.6) say('drag');
     }
@@ -382,6 +413,7 @@
 
   // ---------- messages from the main process ----------
   mate.on('cursor', (c) => { if (Math.abs(c.x - cursor.x) + Math.abs(c.y - cursor.y) > 2) cursorMovedAt = now(); cursor = c; });
+  mate.on('platforms', setPlatforms);
   mate.on('env', (e) => { env = e; pos.x = e.x; pos.y = e.y; sentX = sentY = null; });
   mate.on('settings', (s) => { const old = settings; settings = s; if (s.scale !== old.scale) resize(); if (!s.voice) stopVoice(); });
   mate.on('character', (ch) => { stopVoice(); loadCharacter(ch); setState('wave'); if (starPos) sparkle(W / 2, FEET - 150, 18, 160); say('greet'); interact(); });
@@ -432,6 +464,22 @@
       stopVoice(); setState('drag'); dragAng = 0.35; await wait(0.25); dragAng = 0.35; await wait(0.05); await mate.test.shot('07-drag');
       pos.y = floorY() - 200; vel.y = 0; setState('fall'); await wait(1.2);
       check('falls back to floor after drop', Math.abs(pos.y - floorY()) <= 1 && st !== 'fall');
+      // sitting on a (simulated) window
+      const fx0 = feetX(), py = floorY() + FEET * scale - 220;
+      setPlatforms([{ id: 7, wx: fx0 - 200, x1: fx0 - 200, x2: fx0 + 200, y: py }]);
+      pos.y = floorY() - 330; vel.y = 0; sendPos(); setState('fall'); await wait(1.6);
+      check('lands on a window edge', !!support && Math.abs(pos.y + FEET * scale - py) <= 1 && st === 'idle', { feet: pos.y + FEET * scale, edge: py, st });
+      check('sits with legs dangling', p.crouch > 0.9 && p.dangle > 0.9, { crouch: p.crouch, dangle: p.dangle });
+      bubble.classList.remove('show'); stopVoice(); await mate.test.shot('07b-sit-on-window');
+      const xb = pos.x;
+      setPlatforms([{ id: 7, wx: fx0 - 140, x1: fx0 - 140, x2: fx0 + 260, y: py - 40 }]); await wait(0.3);
+      const eM = await mate.test.env();
+      check('follows the window when it moves', Math.abs(pos.x - xb - 60) < 1 && Math.abs(eM.y + FEET * scale - (py - 40)) <= 1, { dx: pos.x - xb, winY: eM.y });
+      setPlatforms([]); await wait(1.5);
+      check('falls to the floor when the window goes away', !support && Math.abs(pos.y - floorY()) <= 1 && st !== 'fall');
+      const hi = await mate.test.helper();
+      check('window tracker is running', hi.lines > 0, hi);
+      stopVoice(); bubble.classList.remove('show');
       const eS = await mate.test.scale(1.35); await wait(0.6);
       check('resize keeps window size right', eS.w === Math.round(W * 1.35) && eS.h === Math.round(H * 1.35), eS);
       await mate.test.shot('08-large');
