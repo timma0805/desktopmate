@@ -1,0 +1,218 @@
+// Desktop Mate - main process: window, tray, menus, character loading.
+const { app, BrowserWindow, ipcMain, screen, Menu, Tray, nativeImage, shell } = require('electron');
+const fs = require('fs');
+const path = require('path');
+
+const SELFTEST = process.argv.includes('--selftest');
+const BASE_W = 320, BASE_H = 420, FEET = 400;
+const CHAR_DIR = path.join(__dirname, 'characters');
+const SETTINGS_FILE = path.join(__dirname, 'settings.json');
+const TEST_OUT = path.join(__dirname, 'test-out');
+
+const DEFAULTS = { character: 'lumi', scale: 1, voice: true, sounds: true, walk: true };
+let settings = { ...DEFAULTS };
+if (!SELFTEST) {
+  try { settings = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8')) }; } catch (_) {}
+}
+function saveSettings() {
+  if (SELFTEST) return;
+  try { fs.writeFileSync(SETTINGS_FILE, JSON.stringify(settings, null, 2)); } catch (_) {}
+}
+
+let win = null, tray = null, dragTimer = null, cursorTimer = null;
+
+// ---------- characters ----------
+const IMG_EXT = { '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.gif': 'image/gif', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg' };
+const SND_EXT = ['.wav', '.mp3', '.ogg', '.m4a'];
+const SPRITE_STATES = ['idle', 'blink', 'talk', 'happy', 'sleep', 'drag', 'walk'];
+const EVENTS = ['greet', 'click', 'idle', 'drag', 'drop', 'sleep', 'wake', 'spell', 'late'];
+
+function safeJoin(dir, file) {
+  const p = path.resolve(dir, String(file));
+  return p.startsWith(path.resolve(dir) + path.sep) ? p : null;
+}
+
+function listCharacters() {
+  let out = [];
+  try {
+    for (const d of fs.readdirSync(CHAR_DIR, { withFileTypes: true })) {
+      if (!d.isDirectory()) continue;
+      let name = d.name;
+      try { name = JSON.parse(fs.readFileSync(path.join(CHAR_DIR, d.name, 'character.json'), 'utf8')).name || d.name; } catch (_) {}
+      out.push({ id: d.name, name });
+    }
+  } catch (_) {}
+  return out;
+}
+
+function loadCharacter(id) {
+  const dir = safeJoin(CHAR_DIR, id);
+  let cfg = {};
+  try { cfg = JSON.parse(fs.readFileSync(path.join(dir, 'character.json'), 'utf8')); } catch (_) {}
+  const files = (() => { try { return fs.readdirSync(dir); } catch (_) { return []; } })();
+  const ch = {
+    id, name: cfg.name || id, type: cfg.type === 'builtin' ? 'builtin' : 'sprites',
+    lines: cfg.lines || {}, voice: cfg.voice || {}, sprites: {}, sounds: {},
+  };
+  if (ch.type === 'sprites') {
+    for (const st of SPRITE_STATES) {
+      let file = cfg.sprites && cfg.sprites[st];
+      if (!file) file = files.find(f => path.parse(f).name.toLowerCase() === st && IMG_EXT[path.extname(f).toLowerCase()]);
+      if (!file) continue;
+      const p = safeJoin(dir, file);
+      const mime = IMG_EXT[path.extname(file).toLowerCase()];
+      if (!p || !mime || !fs.existsSync(p)) continue;
+      ch.sprites[st] = `data:${mime};base64,${fs.readFileSync(p).toString('base64')}`;
+    }
+  }
+  // sounds: sounds/<event>*.wav etc, plus optional captions in character.json "captions": {"click1.wav": "Hi!"}
+  let sfiles = [];
+  try { sfiles = fs.readdirSync(path.join(dir, 'sounds')); } catch (_) {}
+  for (const ev of EVENTS) {
+    const list = sfiles.filter(f => f.toLowerCase().startsWith(ev) && SND_EXT.includes(path.extname(f).toLowerCase()));
+    if (list.length) ch.sounds[ev] = list.map(f => ({ file: f, text: (cfg.captions && cfg.captions[f]) || '' }));
+  }
+  return ch;
+}
+
+// ---------- window ----------
+function winSize() { return { width: Math.round(BASE_W * settings.scale), height: Math.round(BASE_H * settings.scale) }; }
+
+function envInfo() {
+  const b = win.getBounds();
+  const center = { x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2) };
+  const wa = screen.getDisplayNearestPoint(center).workArea;
+  return { x: b.x, y: b.y, w: b.width, h: b.height, wa };
+}
+
+function setPos(x, y) {
+  if (!win || win.isDestroyed()) return;
+  const s = winSize();
+  win.setBounds({ x: Math.round(x), y: Math.round(y), width: s.width, height: s.height });
+}
+
+function send(channel, data) { if (win && !win.isDestroyed()) win.webContents.send(channel, data); }
+
+function createWindow() {
+  const s = winSize();
+  const wa = screen.getPrimaryDisplay().workArea;
+  win = new BrowserWindow({
+    width: s.width, height: s.height,
+    x: wa.x + wa.width - s.width - 80,
+    y: Math.round(wa.y + wa.height - FEET * settings.scale - 260),
+    transparent: true, frame: false, resizable: false, maximizable: false, minimizable: false,
+    skipTaskbar: true, hasShadow: false, alwaysOnTop: true, focusable: true, show: false,
+    backgroundColor: '#00000000',
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false },
+  });
+  win.setAlwaysOnTop(true, 'screen-saver');
+  win.setIgnoreMouseEvents(true, { forward: true });
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  win.once('ready-to-show', () => win.showInactive());
+  win.webContents.on('console-message', (_e, level, message) => { if (SELFTEST || level >= 2) console.log('[renderer]', message); });
+  win.on('closed', () => { win = null; });
+
+  cursorTimer = setInterval(() => {
+    if (!win || win.isDestroyed()) return;
+    const c = screen.getCursorScreenPoint(), b = win.getBounds();
+    send('cursor', { x: c.x - b.x, y: c.y - b.y });
+  }, 60);
+  screen.on('display-metrics-changed', () => { if (win) send('env', envInfo()); });
+}
+
+// ---------- menu ----------
+function buildMenu() {
+  const chars = listCharacters();
+  const set = (k, v) => { settings[k] = v; saveSettings(); send('settings', settings); };
+  return Menu.buildFromTemplate([
+    { label: 'Say something', click: () => send('action', 'say') },
+    { label: 'Cast a spell', click: () => send('action', 'spell') },
+    { label: 'Take a nap', click: () => send('action', 'nap') },
+    { type: 'separator' },
+    { label: 'Character', submenu: chars.map(c => ({ label: c.name, type: 'radio', checked: c.id === settings.character, click: () => switchCharacter(c.id) })) },
+    { label: 'Size', submenu: [['Small', 0.7], ['Medium', 1], ['Large', 1.35]].map(([label, sc]) => ({ label, type: 'radio', checked: settings.scale === sc, click: () => setScale(sc) })) },
+    { label: 'Walk around', type: 'checkbox', checked: settings.walk, click: (m) => set('walk', m.checked) },
+    { label: 'Voice', type: 'checkbox', checked: settings.voice, click: (m) => set('voice', m.checked) },
+    { label: 'Sound effects', type: 'checkbox', checked: settings.sounds, click: (m) => set('sounds', m.checked) },
+    { type: 'separator' },
+    { label: 'Open characters folder', click: () => shell.openPath(CHAR_DIR) },
+    { label: 'Quit', click: () => app.quit() },
+  ]);
+}
+
+function switchCharacter(id) {
+  if (!listCharacters().some(c => c.id === id)) return false;
+  settings.character = id; saveSettings();
+  send('character', loadCharacter(id));
+  return true;
+}
+
+function setScale(sc) {
+  const b = win.getBounds(), old = settings.scale;
+  const feetX = b.x + (BASE_W * old) / 2, feetY = b.y + FEET * old;
+  settings.scale = sc; saveSettings();
+  setPos(feetX - (BASE_W * sc) / 2, feetY - FEET * sc);
+  send('settings', settings);
+  send('env', envInfo());
+}
+
+// ---------- ipc ----------
+ipcMain.handle('init', () => {
+  if (!listCharacters().some(c => c.id === settings.character)) settings.character = (listCharacters()[0] || { id: 'lumi' }).id;
+  return { settings, env: envInfo(), character: loadCharacter(settings.character), selftest: SELFTEST };
+});
+ipcMain.on('set-pos', (_e, p) => { if (!dragTimer) setPos(p.x, p.y); });
+ipcMain.on('set-ignore', (_e, ignore) => { if (win) win.setIgnoreMouseEvents(!!ignore, { forward: true }); });
+ipcMain.on('drag-start', () => {
+  if (!win || dragTimer) return;
+  const c = screen.getCursorScreenPoint(), b = win.getBounds();
+  const off = { x: c.x - b.x, y: c.y - b.y };
+  dragTimer = setInterval(() => {
+    const p = screen.getCursorScreenPoint();
+    const s = winSize();
+    win.setBounds({ x: p.x - off.x, y: p.y - off.y, width: s.width, height: s.height });
+  }, 8);
+});
+ipcMain.handle('drag-end', () => { clearInterval(dragTimer); dragTimer = null; return envInfo(); });
+ipcMain.on('context-menu', () => { if (win) buildMenu().popup({ window: win }); });
+ipcMain.on('tray-icon', (_e, dataUrl) => {
+  if (tray || SELFTEST) return;
+  try {
+    tray = new Tray(nativeImage.createFromDataURL(dataUrl));
+    tray.setToolTip('Desktop Mate');
+    tray.on('click', () => tray.popUpContextMenu(buildMenu()));
+    tray.on('right-click', () => tray.popUpContextMenu(buildMenu()));
+  } catch (e) { console.log('tray failed', e.message); }
+});
+ipcMain.handle('read-sound', (_e, file) => {
+  const dir = safeJoin(CHAR_DIR, settings.character);
+  const p = dir && safeJoin(path.join(dir, 'sounds'), file);
+  if (!p || !fs.existsSync(p)) return null;
+  return fs.readFileSync(p);
+});
+
+// self-test helpers
+ipcMain.handle('test-shot', async (_e, name) => {
+  fs.mkdirSync(TEST_OUT, { recursive: true });
+  const img = await win.webContents.capturePage();
+  fs.writeFileSync(path.join(TEST_OUT, `${String(name).replace(/[^a-z0-9_-]/gi, '')}.png`), img.toPNG());
+  return true;
+});
+ipcMain.handle('test-switch', (_e, id) => switchCharacter(id));
+ipcMain.handle('test-scale', (_e, sc) => { setScale(sc); return envInfo(); });
+ipcMain.handle('test-env', () => envInfo());
+ipcMain.on('test-done', (_e, report) => {
+  fs.mkdirSync(TEST_OUT, { recursive: true });
+  fs.writeFileSync(path.join(TEST_OUT, 'report.json'), JSON.stringify(report, null, 2));
+  console.log('SELFTEST', report.failed && report.failed.length ? 'FAILED' : 'PASSED');
+  app.quit();
+});
+
+// ---------- app ----------
+if (!app.requestSingleInstanceLock() && !SELFTEST) {
+  app.quit();
+} else {
+  app.whenReady().then(createWindow);
+  app.on('window-all-closed', () => app.quit());
+  app.on('before-quit', () => { clearInterval(cursorTimer); clearInterval(dragTimer); });
+}

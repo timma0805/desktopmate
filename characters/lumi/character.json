@@ -1,0 +1,16 @@
+{
+  "name": "Lumi the lantern mage",
+  "type": "builtin",
+  "voice": { "pitch": 1.3, "rate": 1.0 },
+  "lines": {
+    "greet": ["Oh, hello. I just got here.", "Good to see you. Shall we take it slow today?", "I'm back. Did I miss anything?"],
+    "click": ["Hm? Did you need something?", "Hello there.", "That tickles a little.", "I'm listening.", "Yes, yes, I'm awake."],
+    "idle": ["I wonder what's over there...", "My lantern is nice and warm today.", "Don't forget to drink some water.", "I could read a book. Or nap. Probably nap.", "Take your time. I'm not in a hurry."],
+    "drag": ["Whoa, careful!", "Where are we going?", "Hey, I can walk, you know!"],
+    "drop": ["Phew. Solid ground.", "A fine landing.", "This spot will do."],
+    "sleep": ["Just resting my eyes...", "Wake me if something interesting happens."],
+    "wake": ["Mm... is it morning already?", "I wasn't sleeping. I was thinking very slowly."],
+    "spell": ["Little star, shine!", "Watch this one.", "A small spell, just for you."],
+    "late": ["It's getting late. You should rest soon.", "Still up? Even mages need sleep."]
+  }
+}

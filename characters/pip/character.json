@@ -1,0 +1,15 @@
+{
+  "name": "Pip the sprout",
+  "voice": { "pitch": 1.7, "rate": 1.1 },
+  "lines": {
+    "greet": ["Pip is here!", "Hi hi!"],
+    "click": ["Boing!", "Hee hee.", "Pip!"],
+    "idle": ["La la la...", "Is it sunny today?", "Pip is growing."],
+    "drag": ["Wheee!"],
+    "drop": ["Plop."],
+    "sleep": ["Sleepy sprout..."],
+    "wake": ["Pip is up!"],
+    "spell": ["Sparkle time!"],
+    "late": ["Night night soon?"]
+  }
+}
