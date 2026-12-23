@@ -36,7 +36,7 @@
   const particles = [];
   const SLEEP_AFTER = 180;
   const p = { bodyRot: 0, headRot: 0, armL: 0.45, armR: 0.15, crouch: 0, dangle: 0, staffRot: 0.04, glow: 0.35, squash: 0, lookX: 0, lookY: 0, mouth: 0, eyeOpen: 1, eyeMode: 'normal', walkPhase: 0, walking: false, hanging: false, hatDroop: 0 };
-  const sprites = {};
+  const sprites = {}, rigImgs = {};
   const errors = [];
   window.addEventListener('error', (e) => errors.push(String(e.message)));
 
@@ -73,6 +73,13 @@
   function loadCharacter(ch) {
     character = ch;
     for (const k of Object.keys(sprites)) delete sprites[k];
+    for (const k of Object.keys(rigImgs)) delete rigImgs[k];
+    for (const part of (ch.rig && ch.rig.parts) || []) {
+      const img = new Image();
+      img.onload = () => { rigImgs[part.name] = img; };
+      img.onerror = () => errors.push('layer failed: ' + part.name);
+      img.src = part.src;
+    }
     for (const [k, url] of Object.entries(ch.sprites || {})) {
       const img = new Image();
       img.onload = () => { sprites[k] = img; };
@@ -355,6 +362,10 @@
       ctx.scale(facing, 1);
       const sp = window.drawLumi(ctx, p, t);
       if (sp) starPos = { x: sp.x / (scale * dpr), y: sp.y / (scale * dpr) };
+    } else if (character.type === 'rig') {
+      ctx.scale(facing, 1);
+      window.drawRig(ctx, character.rig, rigImgs, p, t, { st, stT });
+      if (st === 'spell') starPos = { x: W / 2 + facing * -60, y: FEET - (character.rig.height || 290) - 6 };
     } else {
       drawSprite(t);
       if (st === 'spell') starPos = { x: W / 2, y: FEET - 250 };
@@ -524,6 +535,28 @@
         nap(); await wait(1.2); stopVoice(); bubble.classList.remove('show'); await mate.test.shot('26-c-sleep');
         setPlatforms([]); await wait(1.2);
       }
+      stopVoice(); setPlatforms([]);
+      if (await mate.test.switchChar('kiko')) {
+        await wait(1.0);
+        check('bone character loads all layers', character.type === 'rig' && Object.keys(rigImgs).length === character.rig.parts.length, Object.keys(rigImgs).length);
+        stopVoice(); bubble.classList.remove('show'); talking = false; setState('idle'); nextAct = now() + 999; await wait(1.9);
+        check('bone character hit test', hit((W / 2) * scale, (FEET - 120) * scale));
+        await mate.test.shot('30-rig-idle');
+        setState('wave'); talking = true; talkUntil = now() + 3; await wait(0.55); await mate.test.shot('31-rig-wave'); talking = false; await wait(1.3);
+        walkTarget = pos.x - 140; facing = -1; setState('walk'); await wait(0.52); await mate.test.shot('32-rig-walk'); await wait(0.17); await mate.test.shot('32b-rig-walk'); await wait(1.8);
+        setState('spell'); await wait(1.3); await mate.test.shot('33-rig-spell'); await wait(1.4);
+        setState('drag'); dragAng = 0.3; await wait(0.3); dragAng = 0.3; await wait(0.03); await mate.test.shot('34-rig-drag'); setState('idle');
+        const fx2 = feetX(), py2 = floorY() + FEET * scale - 240;
+        setPlatforms([{ id: 11, wx: fx2 - 200, x1: fx2 - 200, x2: fx2 + 200, y: py2 }]);
+        pos.y = floorY() - 340; vel.y = 0; sendPos(); setState('fall'); await wait(0.12); await mate.test.shot('35-rig-fall'); await wait(1.6);
+        stopVoice(); bubble.classList.remove('show'); talking = false; await wait(0.3);
+        check('bone character sits on a window', !!support && p.dangle > 0.9);
+        await mate.test.shot('36-rig-sit');
+        nap(); await wait(1.4); stopVoice(); bubble.classList.remove('show'); await mate.test.shot('37-rig-sleep');
+        setPlatforms([]); await wait(1.2);
+      }
+      const ed = await mate.test.editor();
+      check('joint editor loads, moves a joint and saves', ed.layers === 15 && ed.before !== ed.after && ed.saved && ed.savedFile, ed);
       check('no script errors', errors.length === 0, errors);
     } catch (e) { failed.push('exception: ' + e.message); console.log('EXCEPTION', e.stack); }
     stopVoice();

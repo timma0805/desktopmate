@@ -1,0 +1,135 @@
+{
+  "canvas": [
+    600,
+    900
+  ],
+  "ground": 870,
+  "top": 70,
+  "height": 300,
+  "parts": [
+    {
+      "name": "tail",
+      "image": "tail.svg",
+      "parent": "body",
+      "pivot": [
+        326,
+        590
+      ],
+      "sway": 0.14
+    },
+    {
+      "name": "leg_l",
+      "image": "leg_l.svg",
+      "parent": "body",
+      "pivot": [
+        269,
+        612
+      ]
+    },
+    {
+      "name": "shin_l",
+      "image": "shin_l.svg",
+      "parent": "leg_l",
+      "pivot": [
+        269,
+        728
+      ]
+    },
+    {
+      "name": "leg_r",
+      "image": "leg_r.svg",
+      "parent": "body",
+      "pivot": [
+        331,
+        612
+      ]
+    },
+    {
+      "name": "shin_r",
+      "image": "shin_r.svg",
+      "parent": "leg_r",
+      "pivot": [
+        331,
+        728
+      ]
+    },
+    {
+      "name": "body",
+      "image": "body.svg",
+      "parent": null,
+      "pivot": [
+        300,
+        620
+      ]
+    },
+    {
+      "name": "arm_l",
+      "image": "arm_l.svg",
+      "parent": "body",
+      "pivot": [
+        234,
+        424
+      ]
+    },
+    {
+      "name": "forearm_l",
+      "image": "forearm_l.svg",
+      "parent": "arm_l",
+      "pivot": [
+        222,
+        522
+      ]
+    },
+    {
+      "name": "arm_r",
+      "image": "arm_r.svg",
+      "parent": "body",
+      "pivot": [
+        366,
+        424
+      ]
+    },
+    {
+      "name": "forearm_r",
+      "image": "forearm_r.svg",
+      "parent": "arm_r",
+      "pivot": [
+        378,
+        522
+      ]
+    },
+    {
+      "name": "head",
+      "image": "head.svg",
+      "parent": "body",
+      "pivot": [
+        300,
+        388
+      ]
+    },
+    {
+      "name": "eyes_open",
+      "image": "eyes_open.svg",
+      "parent": "head",
+      "pivot": null
+    },
+    {
+      "name": "eyes_closed",
+      "image": "eyes_closed.svg",
+      "parent": "head",
+      "pivot": null
+    },
+    {
+      "name": "mouth_closed",
+      "image": "mouth_closed.svg",
+      "parent": "head",
+      "pivot": null
+    },
+    {
+      "name": "mouth_open",
+      "image": "mouth_open.svg",
+      "parent": "head",
+      "pivot": null
+    }
+  ]
+}

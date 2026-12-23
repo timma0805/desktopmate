@@ -1,0 +1,41 @@
+{
+  "name": "Kiko the fox (bone animation demo)",
+  "voice": {
+    "pitch": 1.5,
+    "rate": 1.05
+  },
+  "lines": {
+    "greet": [
+      "Kiko reporting in!",
+      "Hey! What are we doing today?"
+    ],
+    "click": [
+      "Yep?",
+      "Hi hi!",
+      "Need a paw?"
+    ],
+    "idle": [
+      "I smell snacks somewhere.",
+      "Nice day for a walk.",
+      "Stretch your legs once in a while!"
+    ],
+    "drag": [
+      "Whoa! Up we go!"
+    ],
+    "drop": [
+      "Stuck the landing!"
+    ],
+    "sleep": [
+      "Just a quick nap..."
+    ],
+    "wake": [
+      "I'm up, I'm up!"
+    ],
+    "spell": [
+      "Ta-da!"
+    ],
+    "late": [
+      "It's late. Bedtime soon?"
+    ]
+  }
+}

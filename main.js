@@ -56,6 +56,19 @@ function loadCharacter(id) {
     lines: cfg.lines || {}, voice: cfg.voice || {}, sprites: {}, sounds: {},
     spriteScale: cfg.spriteScale || {}, anchor: cfg.anchor || {}, height: Number(cfg.height) || 285,
   };
+  // a rig.json makes it a bone-animated character built from layers in parts/
+  if (ch.type !== 'builtin' && fs.existsSync(path.join(dir, 'rig.json'))) {
+    try {
+      const rig = JSON.parse(fs.readFileSync(path.join(dir, 'rig.json'), 'utf8'));
+      const parts = [];
+      for (const p of rig.parts || []) {
+        const fp = safeJoin(path.join(dir, 'parts'), p.image), mime = IMG_EXT[path.extname(String(p.image)).toLowerCase()];
+        if (!fp || !mime || !fs.existsSync(fp)) continue;
+        parts.push({ ...p, src: `data:${mime};base64,${fs.readFileSync(fp).toString('base64')}` });
+      }
+      if (parts.length && Array.isArray(rig.canvas)) { ch.type = 'rig'; ch.rig = { ...rig, parts }; }
+    } catch (e) { console.log('rig.json could not be read:', e.message); }
+  }
   if (ch.type === 'sprites') {
     for (const st of SPRITE_STATES) {
       let file = cfg.sprites && cfg.sprites[st];
@@ -183,6 +196,7 @@ function buildMenu() {
     { label: 'Voice', type: 'checkbox', checked: settings.voice, click: (m) => set('voice', m.checked) },
     { label: 'Sound effects', type: 'checkbox', checked: settings.sounds, click: (m) => set('sounds', m.checked) },
     { type: 'separator' },
+    { label: 'Joint editor (bone characters)…', click: () => openEditor() },
     { label: 'Open characters folder', click: () => shell.openPath(CHAR_DIR) },
     { label: 'Quit', click: () => app.quit() },
   ]);
@@ -237,6 +251,55 @@ ipcMain.handle('read-sound', (_e, file) => {
   const p = dir && safeJoin(path.join(dir, 'sounds'), file);
   if (!p || !fs.existsSync(p)) return null;
   return fs.readFileSync(p);
+});
+
+// ---------- joint editor ----------
+let editorWin = null;
+function openEditor() {
+  if (editorWin && !editorWin.isDestroyed()) { editorWin.focus(); return editorWin; }
+  editorWin = new BrowserWindow({ width: 1180, height: 820, title: 'Joint editor', autoHideMenuBar: true, show: !SELFTEST,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false } });
+  editorWin.loadFile(path.join(__dirname, 'renderer', 'editor.html'));
+  editorWin.on('closed', () => { editorWin = null; });
+  return editorWin;
+}
+const partsDir = (id) => { const d = safeJoin(CHAR_DIR, id); return d && path.join(d, 'parts'); };
+ipcMain.handle('rig-chars', () => listCharacters().filter(c => { try { return fs.statSync(partsDir(c.id)).isDirectory(); } catch (_) { return false; } }));
+ipcMain.handle('rig-load', (_e, id) => {
+  const dir = partsDir(id); if (!dir) return { images: [], rig: null };
+  const images = fs.readdirSync(dir).filter(f => IMG_EXT[path.extname(f).toLowerCase()]).map(f => ({
+    file: f, name: path.parse(f).name.toLowerCase(), src: `data:${IMG_EXT[path.extname(f).toLowerCase()]};base64,${fs.readFileSync(path.join(dir, f)).toString('base64')}` }));
+  let rig = null; try { rig = JSON.parse(fs.readFileSync(path.join(safeJoin(CHAR_DIR, id), 'rig.json'), 'utf8')); } catch (_) {}
+  return { images, rig };
+});
+ipcMain.handle('rig-save', (_e, id, rig) => {
+  const dir = safeJoin(CHAR_DIR, id); if (!dir || !rig || !Array.isArray(rig.parts)) return false;
+  const num = (v, d) => (Number.isFinite(+v) ? +v : d);
+  const clean = { canvas: [num(rig.canvas && rig.canvas[0], 600), num(rig.canvas && rig.canvas[1], 900)], ground: num(rig.ground, 900), top: num(rig.top, 0), height: num(rig.height, 290),
+    parts: rig.parts.map(p => { const o = { name: String(p.name), image: path.basename(String(p.image)), parent: p.parent ? String(p.parent) : null, pivot: Array.isArray(p.pivot) ? [num(p.pivot[0], 0), num(p.pivot[1], 0)] : null }; if (+p.sway) o.sway = +p.sway; return o; }) };
+  try { fs.writeFileSync(path.join(dir, SELFTEST ? 'rig.selftest.json' : 'rig.json'), JSON.stringify(clean, null, 2)); } catch (_) { return false; }
+  if (!SELFTEST && id === settings.character) send('character', loadCharacter(id));
+  return true;
+});
+ipcMain.handle('test-editor', async () => {
+  const w = openEditor();
+  await new Promise(r => w.webContents.once('did-finish-load', r));
+  await new Promise(r => setTimeout(r, 1200));
+  const res = await w.webContents.executeJavaScript(`(async () => {
+    const ed = window.__editor; await ed.load('kiko');
+    const before = JSON.stringify(ed.rig.parts.find(p => p.name === 'arm_l').pivot);
+    document.querySelectorAll('.row')[ed.rig.parts.findIndex(p => p.name === 'arm_l')].querySelector('.nm').click();
+    const r = ed.cv.getBoundingClientRect();
+    ed.cv.dispatchEvent(new MouseEvent('click', { clientX: r.left + 100, clientY: r.top + 200, bubbles: true }));
+    const after = JSON.stringify(ed.rig.parts.find(p => p.name === 'arm_l').pivot);
+    const saved = await window.mate.rig.save('kiko', ed.rig);
+    return { layers: ed.rig.parts.length, before, after, saved, chars: document.getElementById('char').options.length };
+  })()`);
+  fs.mkdirSync(TEST_OUT, { recursive: true });
+  fs.writeFileSync(path.join(TEST_OUT, '40-editor.png'), (await w.webContents.capturePage()).toPNG());
+  try { fs.unlinkSync(path.join(CHAR_DIR, 'kiko', 'rig.selftest.json')); res.savedFile = true; } catch (_) { res.savedFile = false; }
+  w.close();
+  return res;
 });
 
 // self-test helpers

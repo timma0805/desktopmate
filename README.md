@@ -56,3 +56,37 @@ Pick the character from the right-click menu under **Character**.
 
 `npm test` runs a self-test that exercises every animation and saves
 screenshots to `test-out/`.
+
+## Bone-animated characters (2D skeleton)
+
+**Kiko the fox** shows this: the character is made of separate layers joined at
+pivot points, so the head, arms, forearms, legs, shins and tail each rotate on
+their own when walking, waving, dangling from the cursor or sitting on a window.
+
+To make your own:
+
+1. In a drawing program, split the character into layers and export **every
+   layer as a PNG at the full canvas size** (same width and height for all), so
+   the parts stay lined up. Paint a little extra where parts overlap (the top of
+   an arm under the shoulder, the neck under the head) so no gaps show when a
+   joint bends. A relaxed standing pose with arms slightly away from the body
+   works best.
+2. Name the layers and put them in `characters/<name>/parts/`:
+
+   | Layer file | Moves as |
+   |---|---|
+   | `body` | Torso (root) |
+   | `head` | Head, turns toward the cursor |
+   | `arm_l`, `forearm_l`, `arm_r`, `forearm_r` | Upper and lower arms (`_l` = viewer's left) |
+   | `leg_l`, `shin_l`, `leg_r`, `shin_r` | Upper and lower legs |
+   | `eyes_open`, `eyes_closed` | Swapped to blink |
+   | `mouth_closed`, `mouth_open` | Swapped while talking |
+   | anything else (`hair_back`, `hair_front`, `tail`, `cape`…) | Follows its parent; swings if given a sway value |
+
+   Forearms and shins are optional; without them the whole arm or leg moves as one piece.
+3. Right-click the character → **Joint editor (bone characters)…**. Pick your
+   character, select each layer and click where it joins its parent (shoulder,
+   elbow, hip, knee, neck). Set the ground line at the feet and the top line at
+   the top of the head, then **Save**. This writes `rig.json`.
+4. Choose the character from the **Character** menu. Voice clips and
+   `character.json` work the same as for image characters.
