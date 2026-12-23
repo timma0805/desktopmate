@@ -26,7 +26,7 @@
 <header>
   <label>Character <select id="char"></select></label>
   <label>Click sets
-    <select id="mode"><option value="joint">joint of selected layer</option><option value="ground">ground line (feet)</option><option value="top">top of head</option></select>
+    <select id="mode"><option value="joint">joint of selected layer</option><option value="move">move layer (drag; wheel resizes)</option><option value="ground">ground line (feet)</option><option value="top">top of head</option></select>
   </label>
   <label>Height on screen <input id="height" type="number" min="100" max="380" step="5" style="width:64px"></label>
   <button id="save">Save</button>
@@ -34,7 +34,8 @@
 </header>
 <div id="help">Layers are listed back to front. Select a layer, then click where it joins its parent (shoulder, elbow, hip, knee, neck). Layers named
   <b>body, head, arm_l, forearm_l, arm_r, forearm_r, leg_l, shin_l, leg_r, shin_r</b> move as bones; <b>eyes_open, eyes_closed, mouth_closed, mouth_open</b> are swapped;
-  anything else follows its parent, and swings if you give it a sway value (try 0.1 for hair or a cape).</div>
+  anything else follows its parent, and swings if you give it a sway value (try 0.1 for hair or a cape).
+  If the layers are separate cut-outs, first use <b>move layer</b> to drag each one into place (mouse wheel resizes it), then set the joints.</div>
 <main>
   <div id="list"></div>
   <div id="stage"><canvas id="cv"></canvas></div>

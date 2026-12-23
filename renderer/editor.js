@@ -4,9 +4,9 @@
   const $ = (id) => document.getElementById(id);
   const cv = $('cv'), ctx = cv.getContext('2d');
   const BONES = ['body', 'head', 'arm_l', 'forearm_l', 'arm_r', 'forearm_r', 'leg_l', 'shin_l', 'leg_r', 'shin_r'];
-  const ORDER = ['hair_back', 'tail', 'cape', 'leg_l', 'shin_l', 'leg_r', 'shin_r', 'body', 'arm_l', 'forearm_l', 'arm_r', 'forearm_r', 'head', 'eyes_open', 'eyes_closed', 'mouth_closed', 'mouth_open', 'hair_front'];
+  const ORDER = ['hair_back', 'hair_l', 'hair_r', 'tail', 'cape', 'leg_l', 'shin_l', 'leg_r', 'shin_r', 'body', 'arm_l', 'forearm_l', 'arm_r', 'forearm_r', 'head', 'eyes_open', 'eyes_closed', 'mouth_closed', 'mouth_open', 'hair_front'];
   const PARENT = { head: 'body', arm_l: 'body', arm_r: 'body', forearm_l: 'arm_l', forearm_r: 'arm_r', leg_l: 'body', leg_r: 'body', shin_l: 'leg_l', shin_r: 'leg_r',
-    eyes_open: 'head', eyes_closed: 'head', mouth_closed: 'head', mouth_open: 'head', hair_back: 'head', hair_front: 'head', tail: 'body', cape: 'body' };
+    eyes_open: 'head', eyes_closed: 'head', mouth_closed: 'head', mouth_open: 'head', hair_back: 'head', hair_front: 'head', hair_l: 'head', hair_r: 'head', tail: 'body', cape: 'body' };
   let id = null, rig = null, imgs = {}, sel = 0, zoom = 1;
   const status = (t) => { $('status').textContent = t; };
 
@@ -19,18 +19,28 @@
     const data = await api.load(id);
     await Promise.all(data.images.map(im => new Promise((res) => { const i = new Image(); i.onload = () => { imgs[im.name] = i; res(); }; i.onerror = res; i.src = im.src; })));
     const first = Object.values(imgs)[0];
-    const size = first ? [first.naturalWidth, first.naturalHeight] : [600, 900];
+    const all = Object.values(imgs), same = all.every(i => i.naturalWidth === all[0].naturalWidth && i.naturalHeight === all[0].naturalHeight);
+    // separate cut-outs of different sizes get a shared canvas and are placed by hand
+    const size = first && same ? [first.naturalWidth, first.naturalHeight] : [Math.max(600, ...all.map(i => i.naturalWidth * 3)), Math.max(900, ...all.map(i => i.naturalHeight * 4))];
     rig = data.rig || { canvas: size, ground: size[1], top: 0, height: 290, parts: [] };
     rig.canvas = rig.canvas || size;
     rig.parts = (rig.parts || []).filter(p => data.images.some(im => im.file === p.image));
     const fresh = data.images.filter(im => !rig.parts.some(p => p.image === im.file))
-      .map(im => ({ name: im.name, image: im.file, parent: PARENT[im.name] || (im.name === 'body' ? null : 'body'), pivot: null }));
+      .map((im, n) => {
+        const part = { name: im.name, image: im.file, parent: PARENT[im.name] || (im.name === 'body' ? null : 'body'), pivot: null };
+        const i = imgs[im.name];
+        if (/^(hair|tail|cape)/.test(im.name)) part.sway = 0.08;
+        if (i && (i.naturalWidth !== rig.canvas[0] || i.naturalHeight !== rig.canvas[1])) {   // lay loose cut-outs out in a grid to start
+          part.offset = [20 + (n % 4) * (rig.canvas[0] - 40) / 4, 20 + Math.floor(n / 4) * (rig.canvas[1] - 40) / 4]; part.scale = 1;
+        }
+        return part;
+      });
     if (fresh.length) {
       rig.parts = rig.parts.concat(fresh);
       if (!data.rig) rig.parts.sort((a, b) => (ORDER.indexOf(a.name) + 1 || 99) - (ORDER.indexOf(b.name) + 1 || 99));
     }
-    const mismatch = Object.values(imgs).some(i => i.naturalWidth !== rig.canvas[0] || i.naturalHeight !== rig.canvas[1]);
-    status(mismatch ? 'Warning: layers are not all the same size' : `${rig.parts.length} layers`);
+    const loose = rig.parts.filter(p => p.offset).length;
+    status(loose ? `${rig.parts.length} layers (${loose} placed by hand: use "move layer")` : `${rig.parts.length} layers`);
     $('height').value = rig.height || 290;
     zoom = Math.min(1, 640 / rig.canvas[1]);
     cv.width = rig.canvas[0] * zoom; cv.height = rig.canvas[1] * zoom;
@@ -68,7 +78,8 @@
     ctx.clearRect(0, 0, cv.width, cv.height);
     if (!rig) return;
     ctx.save(); ctx.scale(zoom, zoom);
-    rig.parts.forEach((p, i) => { const im = imgs[p.name]; if (!im) return; ctx.globalAlpha = i === sel ? 1 : 0.35; ctx.drawImage(im, 0, 0, rig.canvas[0], rig.canvas[1]); });
+    rig.parts.forEach((p, i) => { const im = imgs[p.name]; if (!im) return; ctx.globalAlpha = i === sel || $('mode').value === 'move' ? 1 : 0.35; const b = box(p); ctx.drawImage(im, b.x, b.y, b.w, b.h);
+      if (i === sel && $('mode').value === 'move') { ctx.strokeStyle = '#e0245e'; ctx.lineWidth = 1.5 / zoom; ctx.strokeRect(b.x, b.y, b.w, b.h); } });
     ctx.globalAlpha = 1; ctx.lineWidth = 2 / zoom;
     const line = (y, color, label) => { ctx.strokeStyle = color; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(rig.canvas[0], y); ctx.stroke(); ctx.fillStyle = color; ctx.font = `${13 / zoom}px Segoe UI`; ctx.fillText(label, 6 / zoom, y - 4 / zoom); };
     line(rig.ground, '#1f8f4e', 'ground'); line(rig.top || 0, '#2a6fd6', 'top');
@@ -81,8 +92,42 @@
     });
     ctx.restore();
   }
+  function box(p) {
+    const im = imgs[p.name], sc = p.scale || 1;
+    return p.offset ? { x: p.offset[0], y: p.offset[1], w: im.naturalWidth * sc, h: im.naturalHeight * sc } : { x: 0, y: 0, w: rig.canvas[0], h: rig.canvas[1] };
+  }
+  const at = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / zoom, (e.clientY - r.top) / zoom]; };
+  let drag = null;
+  cv.addEventListener('mousedown', (e) => {
+    if (!rig || $('mode').value !== 'move') return;
+    const [x, y] = at(e);
+    // pick the front-most layer under the cursor, else keep the selected one
+    for (let i = rig.parts.length - 1; i >= 0; i--) { const p = rig.parts[i]; if (!imgs[p.name]) continue; const b = box(p); if (p.offset && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) { sel = i; break; } }
+    const p = rig.parts[sel]; if (!p) return;
+    if (!p.offset) { p.offset = [0, 0]; p.scale = rig.canvas[0] / imgs[p.name].naturalWidth; }
+    drag = { x, y, ox: p.offset[0], oy: p.offset[1], px: p.pivot && p.pivot.slice() };
+    list(); draw();
+  });
+  window.addEventListener('mousemove', (e) => {
+    if (!drag) return;
+    const [x, y] = at(e), p = rig.parts[sel], dx = x - drag.x, dy = y - drag.y;
+    p.offset = [Math.round(drag.ox + dx), Math.round(drag.oy + dy)];
+    if (drag.px) p.pivot = [Math.round(drag.px[0] + dx), Math.round(drag.px[1] + dy)];   // the joint travels with its layer
+    draw(); status('Not saved');
+  });
+  window.addEventListener('mouseup', () => { if (drag) { drag = null; list(); } });
+  cv.addEventListener('wheel', (e) => {
+    if (!rig || $('mode').value !== 'move') return;
+    const p = rig.parts[sel]; if (!p || !p.offset) return;
+    e.preventDefault();
+    const b = box(p), f = e.deltaY < 0 ? 1.03 : 1 / 1.03, cxp = b.x + b.w / 2, cyp = b.y + b.h / 2;
+    p.scale = Math.max(0.1, Math.min(8, (p.scale || 1) * f));
+    const nb = box(p); p.offset = [Math.round(cxp - nb.w / 2), Math.round(cyp - nb.h / 2)];
+    draw(); status('Not saved');
+  }, { passive: false });
+  $('mode').addEventListener('change', draw);
   cv.addEventListener('click', (e) => {
-    if (!rig) return;
+    if (!rig || $('mode').value === 'move') return;
     const r = cv.getBoundingClientRect(), x = Math.round((e.clientX - r.left) / zoom), y = Math.round((e.clientY - r.top) / zoom);
     const mode = $('mode').value;
     if (mode === 'ground') rig.ground = y; else if (mode === 'top') rig.top = y;

@@ -90,3 +90,7 @@ To make your own:
    the top of the head, then **Save**. This writes `rig.json`.
 4. Choose the character from the **Character** menu. Voice clips and
    `character.json` work the same as for image characters.
+
+If your layers are separate cut-outs of different sizes (not full-canvas
+exports), the editor lays them out in a grid. Switch **Click sets** to **move
+layer**, drag each part into place (mouse wheel resizes it), then set the joints.

@@ -81,7 +81,8 @@
       if (part.name === 'mouth_closed' && mouthOpen && imgs.mouth_open) continue;
       const m = matrix(part);
       ctx.save(); ctx.transform(m.a, m.b, m.c, m.d, m.e, m.f);
-      ctx.drawImage(img, 0, 0, cw, ch);
+      if (part.offset) { const sc = part.scale || 1; ctx.drawImage(img, part.offset[0], part.offset[1], img.naturalWidth * sc, img.naturalHeight * sc); }
+      else ctx.drawImage(img, 0, 0, cw, ch);
       ctx.restore();
     }
     ctx.restore();

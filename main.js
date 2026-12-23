@@ -276,7 +276,7 @@ ipcMain.handle('rig-save', (_e, id, rig) => {
   const dir = safeJoin(CHAR_DIR, id); if (!dir || !rig || !Array.isArray(rig.parts)) return false;
   const num = (v, d) => (Number.isFinite(+v) ? +v : d);
   const clean = { canvas: [num(rig.canvas && rig.canvas[0], 600), num(rig.canvas && rig.canvas[1], 900)], ground: num(rig.ground, 900), top: num(rig.top, 0), height: num(rig.height, 290),
-    parts: rig.parts.map(p => { const o = { name: String(p.name), image: path.basename(String(p.image)), parent: p.parent ? String(p.parent) : null, pivot: Array.isArray(p.pivot) ? [num(p.pivot[0], 0), num(p.pivot[1], 0)] : null }; if (+p.sway) o.sway = +p.sway; return o; }) };
+    parts: rig.parts.map(p => { const o = { name: String(p.name), image: path.basename(String(p.image)), parent: p.parent ? String(p.parent) : null, pivot: Array.isArray(p.pivot) ? [num(p.pivot[0], 0), num(p.pivot[1], 0)] : null }; if (+p.sway) o.sway = +p.sway; if (Array.isArray(p.offset)) { o.offset = [num(p.offset[0], 0), num(p.offset[1], 0)]; o.scale = num(p.scale, 1); } return o; }) };
   try { fs.writeFileSync(path.join(dir, SELFTEST ? 'rig.selftest.json' : 'rig.json'), JSON.stringify(clean, null, 2)); } catch (_) { return false; }
   if (!SELFTEST && id === settings.character) send('character', loadCharacter(id));
   return true;
@@ -293,7 +293,18 @@ ipcMain.handle('test-editor', async () => {
     ed.cv.dispatchEvent(new MouseEvent('click', { clientX: r.left + 100, clientY: r.top + 200, bubbles: true }));
     const after = JSON.stringify(ed.rig.parts.find(p => p.name === 'arm_l').pivot);
     const saved = await window.mate.rig.save('kiko', ed.rig);
-    return { layers: ed.rig.parts.length, before, after, saved, chars: document.getElementById('char').options.length };
+    const out = { layers: ed.rig.parts.length, before, after, saved, chars: document.getElementById('char').options.length };
+    if ([...document.getElementById('char').options].some(o => o.value === 'frieren')) {
+      await ed.load('frieren');
+      out.looseLayers = ed.rig.parts.filter(p => p.offset).length;
+      document.getElementById('mode').value = 'move'; document.getElementById('mode').dispatchEvent(new Event('change'));
+      const p = ed.rig.parts[0], o0 = p.offset.slice(), r2 = ed.cv.getBoundingClientRect(), z = ed.cv.width / ed.rig.canvas[0];
+      const ev = (t, x, y) => new MouseEvent(t, { clientX: r2.left + x * z, clientY: r2.top + y * z, bubbles: true });
+      ed.cv.dispatchEvent(ev('mousedown', o0[0] + 5, o0[1] + 5)); window.dispatchEvent(ev('mousemove', o0[0] + 45, o0[1] + 35)); window.dispatchEvent(ev('mouseup', 0, 0));
+      out.moved = ed.rig.parts.some(q => q.offset && q.offset[0] !== undefined) && JSON.stringify(ed.rig.parts.map(q => q.offset)) !== out.startOffsets;
+      out.canvas = ed.rig.canvas;
+    }
+    return out;
   })()`);
   fs.mkdirSync(TEST_OUT, { recursive: true });
   fs.writeFileSync(path.join(TEST_OUT, '40-editor.png'), (await w.webContents.capturePage()).toPNG());
