@@ -502,6 +502,12 @@
         await wait(1.2);
         check('custom character loads all poses', ['idle', 'blink', 'talk', 'happy', 'sleep', 'drag', 'walk', 'sit'].every(k => sprites[k]), Object.keys(sprites));
         await mate.test.shot('20-c-greet');
+        if (character.sounds && character.sounds.click) {
+          stopVoice(); await say('click'); await wait(0.5);
+          let peak = 0; for (let i = 0; i < 25; i++) { peak = Math.max(peak, talkLevel); await wait(0.04); }
+          check('voice clip plays and drives the mouth', !!clipSource && peak > 0.2, { peak, caption: bubble.textContent });
+          await mate.test.shot('20b-c-clip');
+        }
         stopVoice(); bubble.classList.remove('show'); talking = false; setState('idle'); nextAct = now() + 999; await wait(1.9);
         await mate.test.shot('21-c-idle');
         talking = true; talkUntil = now() + 5; await wait(0.12); let sawTalk = false;
