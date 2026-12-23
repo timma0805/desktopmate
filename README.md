@@ -29,7 +29,11 @@ Make a folder in `characters/`, for example `characters/mychar/`, and put in
 images you own or have the right to use (PNG with transparent background, SVG,
 WebP or GIF). Only `idle` is required:
 
-    idle.png   blink.png   talk.png   happy.png   sleep.png   drag.png   walk.png
+    idle.png   blink.png   talk.png   happy.png   sleep.png   drag.png   walk.png   sit.png
+
+`sit.png` is shown when the character is on top of a window. In `character.json`,
+`"anchor": {"sit": 0.575}` says how far down the image the seat is, so the legs
+hang below the edge, and `"spriteScale": {"sleep": 0.75}` resizes one pose.
 
 Optional voice clips go in `characters/mychar/sounds/`, named by the event they
 play on: `greet`, `click`, `idle`, `drag`, `drop`, `sleep`, `wake`, `spell`,

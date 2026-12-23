@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 
 const SELFTEST = process.argv.includes('--selftest');
-const BASE_W = 320, BASE_H = 420, FEET = 400;
+const BASE_W = 320, BASE_H = 540, FEET = 400;
 const CHAR_DIR = path.join(__dirname, 'characters');
 const SETTINGS_FILE = path.join(__dirname, 'settings.json');
 const TEST_OUT = path.join(__dirname, 'test-out');
@@ -25,7 +25,7 @@ let win = null, tray = null, dragTimer = null, cursorTimer = null;
 // ---------- characters ----------
 const IMG_EXT = { '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.gif': 'image/gif', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg' };
 const SND_EXT = ['.wav', '.mp3', '.ogg', '.m4a'];
-const SPRITE_STATES = ['idle', 'blink', 'talk', 'happy', 'sleep', 'drag', 'walk'];
+const SPRITE_STATES = ['idle', 'blink', 'talk', 'happy', 'sleep', 'drag', 'walk', 'sit'];
 const EVENTS = ['greet', 'click', 'idle', 'drag', 'drop', 'sleep', 'wake', 'spell', 'late'];
 
 function safeJoin(dir, file) {
@@ -54,6 +54,7 @@ function loadCharacter(id) {
   const ch = {
     id, name: cfg.name || id, type: cfg.type === 'builtin' ? 'builtin' : 'sprites',
     lines: cfg.lines || {}, voice: cfg.voice || {}, sprites: {}, sounds: {},
+    spriteScale: cfg.spriteScale || {}, anchor: cfg.anchor || {}, height: Number(cfg.height) || 285,
   };
   if (ch.type === 'sprites') {
     for (const st of SPRITE_STATES) {

@@ -8,7 +8,7 @@
   const canvas = document.getElementById('c');
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   const bubble = document.getElementById('bubble');
-  const W = 320, H = 420, FEET = 400;
+  const W = 320, H = 540, FEET = 400;
   let scale = settings.scale, dpr = window.devicePixelRatio || 1;
 
   function resize() {
@@ -314,6 +314,7 @@
     const has = (k) => sprites[k];
     if ((st === 'drag' || st === 'fall') && has('drag')) return 'drag';
     if (st === 'sleep' && has('sleep')) return 'sleep';
+    if (support && ['idle', 'wave', 'spell', 'land'].includes(st) && has('sit')) return 'sit';
     if (p.mouth > 0.4 && has('talk')) return 'talk';
     if ((st === 'wave' || st === 'spell') && has('happy')) return 'happy';
     if (st === 'walk' && has('walk')) return 'walk';
@@ -321,9 +322,13 @@
     return 'idle';
   }
   function drawSprite(t) {
-    const img = sprites[spriteKey()] || sprites.idle;
+    const key = sprites[spriteKey()] ? spriteKey() : 'idle', img = sprites[key];
     if (!img) return;
-    const fit = Math.min(240 / img.width, 285 / img.height), w = img.width * fit, h = img.height * fit;
+    // one scale for every pose (taken from the idle image) so the character keeps her size
+    const ref = sprites.idle || img, maxH = character.height || 285;
+    const fit = Math.min(250 / ref.width, maxH / ref.height) * ((character.spriteScale && character.spriteScale[key]) || 1);
+    const w = img.width * fit, h = img.height * fit;
+    const below = h * (1 - ((character.anchor && character.anchor[key]) || 1)); // part that hangs under the ground line
     let sx = 1 + p.squash * 0.6, sy = (1 - p.squash) * (1 + Math.sin(t * 2.2) * 0.012), lift = 0, rot = p.bodyRot;
     if (st === 'walk') lift = Math.abs(Math.sin(p.walkPhase)) * 9;
     if (st === 'wave') lift = Math.abs(Math.sin(stT * 9)) * 14 * Math.max(0, 1 - stT / 1.4);
@@ -333,7 +338,7 @@
     ctx.save();
     if (p.hanging) { ctx.translate(0, -h); ctx.rotate(rot); ctx.translate(0, h); } else ctx.rotate(rot);
     ctx.translate(0, -lift); ctx.scale(sx * facing, sy);
-    ctx.drawImage(img, -w / 2, -h, w, h);
+    ctx.drawImage(img, -w / 2, -h + below, w, h);
     ctx.restore();
     if (st === 'spell') starPos = { x: (W / 2) * scale * dpr, y: (FEET - h - 10) * scale * dpr };
   }
@@ -492,6 +497,27 @@
       check('sprite hit test', hit((W / 2) * scale, (FEET - 60) * scale));
       await mate.test.shot('10-pip-idle');
       nap(); await wait(1.8); await mate.test.shot('11-pip-sleep');
+      stopVoice();
+      if (await mate.test.switchChar('frieren')) {
+        await wait(1.2);
+        check('custom character loads all poses', ['idle', 'blink', 'talk', 'happy', 'sleep', 'drag', 'walk', 'sit'].every(k => sprites[k]), Object.keys(sprites));
+        await mate.test.shot('20-c-greet');
+        stopVoice(); bubble.classList.remove('show'); talking = false; setState('idle'); nextAct = now() + 999; await wait(1.9);
+        await mate.test.shot('21-c-idle');
+        talking = true; talkUntil = now() + 5; await wait(0.12); let sawTalk = false;
+        for (let i = 0; i < 30 && !sawTalk; i++) { if (spriteKey() === 'talk') sawTalk = true; await wait(0.03); }
+        check('custom character mouth moves', sawTalk); if (sawTalk) await mate.test.shot('22-c-talk'); talking = false;
+        walkTarget = pos.x + 120; facing = 1; setState('walk'); await wait(0.8); await mate.test.shot('23-c-walk'); await wait(1.4);
+        setState('drag'); dragAng = 0.2; await wait(0.1); await mate.test.shot('24-c-drag'); setState('idle');
+        const fx1 = feetX(), py1 = floorY() + FEET * scale - 240;
+        setPlatforms([{ id: 9, wx: fx1 - 200, x1: fx1 - 200, x2: fx1 + 200, y: py1 }]);
+        pos.y = floorY() - 340; vel.y = 0; sendPos(); setState('fall'); await wait(1.6);
+        stopVoice(); bubble.classList.remove('show'); talking = false; await wait(0.2);
+        check('custom character sits on a window', !!support && spriteKey() === 'sit', spriteKey());
+        await mate.test.shot('25-c-sit');
+        nap(); await wait(1.2); stopVoice(); bubble.classList.remove('show'); await mate.test.shot('26-c-sleep');
+        setPlatforms([]); await wait(1.2);
+      }
       check('no script errors', errors.length === 0, errors);
     } catch (e) { failed.push('exception: ' + e.message); console.log('EXCEPTION', e.stack); }
     stopVoice();
