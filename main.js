@@ -3,14 +3,17 @@ const { app, BrowserWindow, ipcMain, screen, Menu, Tray, nativeImage, shell } = 
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
 
 const SELFTEST = process.argv.includes('--selftest');
-const BASE_W = 320, BASE_H = 540, FEET = 400;
+const PART = (process.argv.find(a => a.startsWith('--part=')) || '').slice(7); // self-test part: core, sprites, bones or a live character id
+if (SELFTEST) app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'dmtest-')));
+const BASE_W = 420, BASE_H = 780, FEET = 560;
 const CHAR_DIR = path.join(__dirname, 'characters');
 const SETTINGS_FILE = path.join(__dirname, 'settings.json');
-const TEST_OUT = path.join(__dirname, 'test-out');
+const TEST_OUT = path.join(__dirname, 'test-out', PART || '.');
 
-const DEFAULTS = { character: 'lumi', scale: 1, voice: true, sounds: true, walk: true, perch: true };
+const DEFAULTS = { character: 'lumi', scale: 1, voice: true, sounds: true, walk: true, perch: true, lang: 'zh' };
 let settings = { ...DEFAULTS };
 if (!SELFTEST) {
   try { settings = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8')) }; } catch (_) {}
@@ -26,7 +29,7 @@ let win = null, tray = null, dragTimer = null, cursorTimer = null;
 const IMG_EXT = { '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.gif': 'image/gif', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg' };
 const SND_EXT = ['.wav', '.mp3', '.ogg', '.m4a'];
 const SPRITE_STATES = ['idle', 'blink', 'talk', 'happy', 'sleep', 'drag', 'walk', 'sit'];
-const EVENTS = ['greet', 'click', 'idle', 'drag', 'drop', 'sleep', 'wake', 'spell', 'late'];
+const EVENTS = ['greet', 'click', 'idle', 'drag', 'drop', 'sleep', 'wake', 'spell', 'late', 'morning', 'afternoon', 'evening', 'pat', 'walk', 'sit', 'droplow', 'drophigh', 'special', 'alarm'];
 
 function safeJoin(dir, file) {
   const p = path.resolve(dir, String(file));
@@ -38,6 +41,7 @@ function listCharacters() {
   try {
     for (const d of fs.readdirSync(CHAR_DIR, { withFileTypes: true })) {
       if (!d.isDirectory()) continue;
+      if (d.name.startsWith('_')) continue;
       let name = d.name;
       try { name = JSON.parse(fs.readFileSync(path.join(CHAR_DIR, d.name, 'character.json'), 'utf8')).name || d.name; } catch (_) {}
       out.push({ id: d.name, name });
@@ -52,12 +56,21 @@ function loadCharacter(id) {
   try { cfg = JSON.parse(fs.readFileSync(path.join(dir, 'character.json'), 'utf8')); } catch (_) {}
   const files = (() => { try { return fs.readdirSync(dir); } catch (_) { return []; } })();
   const ch = {
-    id, name: cfg.name || id, type: cfg.type === 'builtin' ? 'builtin' : 'sprites',
+    id, name: cfg.name || id, type: ['builtin', 'live'].includes(cfg.type) ? cfg.type : 'sprites', model: cfg.model || id,
     lines: cfg.lines || {}, voice: cfg.voice || {}, sprites: {}, sounds: {},
     spriteScale: cfg.spriteScale || {}, anchor: cfg.anchor || {}, height: Number(cfg.height) || 285,
   };
+  // a live character: a model in renderer/live plus painted layers in parts/ and its voice script in lines.json
+  if (ch.type === 'live') {
+    ch.height = Number(cfg.height) || 440; ch.parts = {};
+    try { ch.script = JSON.parse(fs.readFileSync(path.join(dir, 'lines.json'), 'utf8')); } catch (e) { ch.script = []; console.log('lines.json could not be read:', e.message); }
+    try { for (const f of fs.readdirSync(path.join(dir, 'parts'))) if (/\.png$/i.test(f)) ch.parts[path.parse(f).name] = 'data:image/png;base64,' + fs.readFileSync(path.join(dir, 'parts', f)).toString('base64'); } catch (_) {}
+    ch.clips = {}; // line id -> sound file
+    try { for (const f of fs.readdirSync(path.join(dir, 'sounds'))) if (SND_EXT.includes(path.extname(f).toLowerCase())) ch.clips[path.parse(f).name.toLowerCase()] = f; } catch (_) {}
+    return ch;
+  }
   // a rig.json makes it a bone-animated character built from layers in parts/
-  if (ch.type !== 'builtin' && fs.existsSync(path.join(dir, 'rig.json'))) {
+  if (ch.type === 'sprites' && fs.existsSync(path.join(dir, 'rig.json'))) {
     try {
       const rig = JSON.parse(fs.readFileSync(path.join(dir, 'rig.json'), 'utf8'));
       const parts = [];
@@ -118,7 +131,7 @@ function createWindow() {
     transparent: true, frame: false, resizable: false, maximizable: false, minimizable: false,
     skipTaskbar: true, hasShadow: false, alwaysOnTop: true, focusable: true, show: false,
     backgroundColor: '#00000000',
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false },
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' },
   });
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setIgnoreMouseEvents(true, { forward: true });
@@ -180,16 +193,22 @@ function startHelper() {
   helper.on('exit', () => { helper = null; });
 }
 
+// ---------- timer ----------
+let alarmTimer = null, alarmAt = 0;
+function setAlarm(min) { clearTimeout(alarmTimer); alarmTimer = null; alarmAt = 0; if (!min) return; alarmAt = Date.now() + min * 60000; alarmTimer = setTimeout(() => { alarmTimer = null; alarmAt = 0; send('action', 'alarm'); }, min * 60000); }
+
 // ---------- menu ----------
 function buildMenu() {
   const chars = listCharacters();
   const set = (k, v) => { settings[k] = v; saveSettings(); send('settings', settings); };
   return Menu.buildFromTemplate([
     { label: 'Say something', click: () => send('action', 'say') },
-    { label: 'Cast a spell', click: () => send('action', 'spell') },
+    { label: 'Special action', click: () => send('action', 'spell') },
     { label: 'Take a nap', click: () => send('action', 'nap') },
     { type: 'separator' },
     { label: 'Character', submenu: chars.map(c => ({ label: c.name, type: 'radio', checked: c.id === settings.character, click: () => switchCharacter(c.id) })) },
+    { label: 'Subtitles', submenu: [['中文', 'zh'], ['日本語', 'ja'], ['English', 'en']].map(([label, v]) => ({ label, type: 'radio', checked: settings.lang === v, click: () => set('lang', v) })) },
+    { label: alarmAt ? `Timer (${Math.max(1, Math.round((alarmAt - Date.now()) / 60000))} min left)` : 'Timer', submenu: [...[5, 15, 25, 45, 60].map((m) => ({ label: `${m} minutes`, click: () => setAlarm(m) })), { type: 'separator' }, { label: 'Cancel timer', enabled: !!alarmAt, click: () => setAlarm(0) }] },
     { label: 'Size', submenu: [['Small', 0.7], ['Medium', 1], ['Large', 1.35]].map(([label, sc]) => ({ label, type: 'radio', checked: settings.scale === sc, click: () => setScale(sc) })) },
     { label: 'Sit on windows', type: 'checkbox', checked: settings.perch, click: (m) => { set('perch', m.checked); send('platforms', m.checked ? lastPlatforms : []); } },
     { label: 'Walk around', type: 'checkbox', checked: settings.walk, click: (m) => set('walk', m.checked) },
@@ -221,7 +240,7 @@ function setScale(sc) {
 // ---------- ipc ----------
 ipcMain.handle('init', () => {
   if (!listCharacters().some(c => c.id === settings.character)) settings.character = (listCharacters()[0] || { id: 'lumi' }).id;
-  return { settings, env: envInfo(), character: loadCharacter(settings.character), selftest: SELFTEST };
+  return { settings, env: envInfo(), character: loadCharacter(settings.character), selftest: SELFTEST, part: PART, liveIds: listCharacters().map(c => c.id).filter(id => { try { return JSON.parse(fs.readFileSync(path.join(CHAR_DIR, id, 'character.json'), 'utf8')).type === 'live'; } catch (_) { return false; } }) };
 });
 ipcMain.on('set-pos', (_e, p) => { if (!dragTimer) setPos(p.x, p.y); });
 ipcMain.on('set-ignore', (_e, ignore) => { if (win) win.setIgnoreMouseEvents(!!ignore, { forward: true }); });

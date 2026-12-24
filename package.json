@@ -1,11 +1,11 @@
 {
   "name": "desktop-mate",
   "version": "1.0.0",
-  "description": "A small desktop companion with an original mage character",
+  "description": "A small desktop companion with original animated characters",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "test": "electron . --selftest"
+    "test": "node tools/selftest.js"
   },
   "license": "UNLICENSED",
   "private": true,

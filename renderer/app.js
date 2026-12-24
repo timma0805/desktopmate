@@ -6,9 +6,9 @@
   const SELFTEST = init.selftest;
 
   const canvas = document.getElementById('c');
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const ctx = canvas.getContext('2d');
   const bubble = document.getElementById('bubble');
-  const W = 320, H = 540, FEET = 400;
+  const W = 420, H = 780, FEET = 560;
   let scale = settings.scale, dpr = window.devicePixelRatio || 1;
 
   function resize() {
@@ -50,8 +50,8 @@
     return platforms.find(s => s.id === support.id && fx >= s.x1 - 6 && fx <= s.x2 + 6) || null;
   }
   const groundY = () => { const s = curSeg(); return s ? s.y - Math.round(FEET * scale) : floorY(); };
-  const minX = () => { const s = curSeg(); return s ? s.x1 + 22 * scale - (W * scale) / 2 : env.wa.x - 70 * scale; };
-  const maxX = () => { const s = curSeg(); return s ? s.x2 - 22 * scale - (W * scale) / 2 : env.wa.x + env.wa.width - (W - 70) * scale; };
+  const minX = () => { const s = curSeg(); return s ? s.x1 + 22 * scale - (W * scale) / 2 : env.wa.x - (W / 2 - 90) * scale; };
+  const maxX = () => { const s = curSeg(); return s ? s.x2 - 22 * scale - (W * scale) / 2 : env.wa.x + env.wa.width - (W / 2 + 90) * scale; };
   function setPlatforms(list) {
     platforms = list || [];
     if (!support) return;
@@ -71,7 +71,9 @@
 
   // ---------- character loading ----------
   function loadCharacter(ch) {
-    character = ch;
+    character = ch; actor = null;
+    document.documentElement.style.setProperty('--bb', H - FEET + (ch.type === 'live' ? ch.height + 12 : 302));
+    if (ch.type === 'live') loadLive(ch);
     for (const k of Object.keys(sprites)) delete sprites[k];
     for (const k of Object.keys(rigImgs)) delete rigImgs[k];
     for (const part of (ch.rig && ch.rig.parts) || []) {
@@ -88,6 +90,28 @@
     }
     soundCache.clear();
   }
+
+  // ---------- live characters (renderer/live) ----------
+  let bubbleY = 660, actor = null, liveReady = Promise.resolve(), walkSpeed = 62, lineId = '';
+  const lastLine = {};
+  const isLive = () => character && character.type === 'live';
+  function loadLive(ch) {
+    const id = String(ch.model).replace(/[^a-z0-9_-]/gi, '');
+    liveReady = (async () => {
+      if (!Live.models[id]) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = `live/${id}.js`; s.onload = ok; s.onerror = () => no(new Error('model not found: ' + id)); document.head.appendChild(s); });
+      const imgs = {}; await Promise.all(Object.entries(ch.parts).map(([k, u]) => new Promise((ok) => { const i = new Image(); i.onload = () => { imgs[k] = i; ok(); }; i.onerror = () => { errors.push('layer failed: ' + k); ok(); }; i.src = u; })));
+      if (character !== ch) return;
+      if (Object.keys(imgs).length) Live.setTextures(id, imgs);
+      // walk exactly as fast as the feet push back, so they do not slide
+      const m = new Live.Actor(id); let lo = 1e9, hi = -1e9;
+      for (let i = 0; i < 300; i++) { m.update(1 / 60, { st: 'walk', stT: i / 60, facing: 1, walkPhase: i * 9 / 60, talk: 0, lookX: 0, lookY: 0, dx: 0, dy: 0 }); if (i > 120) { const x = Live.solve(m.D, m.q).legs.L.ankle[0]; lo = Math.min(lo, x); hi = Math.max(hi, x); } }
+      walkSpeed = clamp(2 * (hi - lo) * 9 * 0.62 / (2 * Math.PI), 40, 190);
+      actor = new Live.Actor(id);
+    })().catch((e) => errors.push('live: ' + e.message));
+  }
+  const EVENT_FALLBACK = { droplow: 'drop', drophigh: 'drop', special: 'spell', pat: 'click', morning: 'greet', afternoon: 'greet', evening: 'greet', alarm: 'greet' };
+  function dayEvent() { const h = new Date().getHours(); return h >= 23 || h < 5 ? 'late' : h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening'; }
+  function perform(motion) { if (actor && actor.play(motion)) { setState('act'); return true; } return false; }
 
   // ---------- audio ----------
   let actx = null;
@@ -141,12 +165,12 @@
       || vs.find(v => /en/i.test(v.lang)) || vs[0] || null;
   }
   const voiceStats = { started: 0, ended: 0 };
-  function speak(text, volume) {
+  function speak(text, volume, voice) {
     stopVoice();
     const token = speakToken;
     const dur = 0.6 + text.length * 0.065;
     talking = true; talkUntil = now() + dur + 1.5;
-    const v = chooseVoice();
+    const v = voice || chooseVoice();
     if (!v) { talkUntil = now() + dur; return; }
     const u = new SpeechSynthesisUtterance(text);
     u.voice = v; u.pitch = (character.voice && character.voice.pitch) || 1.2; u.rate = (character.voice && character.voice.rate) || 1;
@@ -165,7 +189,24 @@
     clearTimeout(bubbleTimer); bubbleTimer = setTimeout(() => bubble.classList.remove('show'), dur * 1000);
   }
 
+  async function sayLive(event, opts) {
+    let pool = character.script.filter((l) => l.event === event); if (!pool.length) return null;
+    if (pool.length > 1) pool = pool.filter((l) => l.id !== lastLine[event]);
+    const line = pick(pool), text = line[settings.lang] || line.ja; lastLine[event] = line.id; lineId = line.id;
+    if (line.motion && !(opts && opts.noMotion) && ['idle', 'act'].includes(st)) perform(line.motion);
+    const file = character.clips[line.id.toLowerCase()];
+    if (settings.voice && file) { try { const d = await playClip(file); if (d) { showBubble(text, Math.max(2.4, d + 0.7)); return line; } } catch (e) { errors.push('clip failed: ' + file); } }
+    // no recording yet: the subtitle, with a computer voice in the matching language when Windows has one
+    const jaVoice = speechSynthesis.getVoices().find((v) => /^ja/i.test(v.lang)), dur = clamp(line.ja.length * 0.13, 1.4, 7);
+    showBubble(text, dur + 1.2);
+    if (settings.voice && jaVoice) speak(line.ja, opts && opts.volume, jaVoice);
+    else if (settings.voice && !jaVoice && chooseVoice()) speak(line.en, opts && opts.volume);
+    else { stopVoice(); talking = true; talkUntil = now() + dur; }
+    return line;
+  }
   async function say(event, opts) {
+    if (isLive()) return sayLive(event === 'spell' ? 'special' : event, opts);
+    if (!(character.sounds && character.sounds[event]) && !(character.lines && character.lines[event])) event = EVENT_FALLBACK[event] || event;
     const clips = character.sounds && character.sounds[event];
     if (clips && clips.length && settings.voice) {
       const c = pick(clips);
@@ -192,17 +233,38 @@
 
   // ---------- behaviour ----------
   function interact() { lastInteract = now(); nextAct = now() + rand(6, 12); }
+  function wakeUp(then) {
+    interact(); if (!actor || !actor.play('wake')) { setState('idle'); say('wake'); return; }
+    setState('wake'); const id = ++wakeToken; setTimeout(() => { if (st === 'wake' && id === wakeToken) say('wake', { noMotion: true }); }, 1300); if (then) afterWake = then;
+  }
+  let wakeToken = 0, afterWake = null, patMoved = 0, patLast = 0, patAt = 0, fallFrom = 0, fallHigh = false, moved = { x: 0, y: 0 }, clicks = 0;
+  function pat() { if (!isLive() || !['idle', 'act', 'pat'].includes(st)) return; patAt = now(); if (st !== 'pat') { interact(); if (actor) actor.stop(); setState('pat'); say('pat', { noMotion: true }); } }
   function click() {
+    if (isLive()) {
+      sfx.pop(); if (st === 'sleep') return wakeUp(); if (st === 'wake') return;
+      interact(); clicks++; perform(clicks % 3 === 0 ? 'click2' : 'wave'); say('click'); return;
+    }
     const wasAsleep = st === 'sleep';
     interact(); sfx.pop(); setState('wave');
     say(wasAsleep ? 'wake' : 'click');
   }
-  function castSpell() { interact(); setState('spell'); say('spell'); }
-  function nap() { setState('sleep'); say('sleep'); zTimer = 0; }
+  function castSpell() {
+    if (isLive()) { if (st === 'sleep') return wakeUp(castSpell); if (st === 'wake') return; interact(); if (perform('special')) { sfx.chime(); say('special', { noMotion: true }); } return; }
+    interact(); setState('spell'); say('spell'); }
+  function nap() { if (st === 'sleep') return; if (actor) actor.stop(); setState('sleep'); say('sleep', { noMotion: true }); zTimer = isLive() ? 3 : 0; }
+  function alarm() { const go = () => { interact(); sfx.chime(); setTimeout(() => sfx.chime(), 900); perform('greet'); say('alarm', { noMotion: true }); }; if (isLive() && st === 'sleep') wakeUp(go); else go(); }
   function chooseAct() {
     nextAct = now() + rand(7, 15);
     const r = Math.random();
     const hour = new Date().getHours();
+    if (isLive()) {
+      nextAct = now() + rand(6, 13);
+      if (r < 0.3 && settings.walk) { walkTarget = clamp(pos.x + rand(-1, 1) * 460 * scale, minX(), maxX()); if (Math.abs(walkTarget - pos.x) > 60 * scale) { facing = walkTarget > pos.x ? 1 : -1; setState('walk'); if (Math.random() < 0.25) say('walk'); } }
+      else if (r < 0.68) perform(support && Math.random() < 0.6 ? 'sit1' : pick(['idle1', 'idle2', 'idle3']));
+      else if (r < 0.95) say(support && Math.random() < 0.35 ? 'sit' : (hour >= 23 || hour < 5) && Math.random() < 0.4 ? 'late' : 'idle');
+      else castSpell();
+      return;
+    }
     if (r < 0.4 && settings.walk) {
       walkTarget = clamp(pos.x + rand(-1, 1) * 420 * scale, minX(), maxX());
       if (Math.abs(walkTarget - pos.x) > 40 * scale) { facing = walkTarget > pos.x ? 1 : -1; setState('walk'); }
@@ -211,7 +273,7 @@
   }
 
   function update(dt) {
-    stT += dt;
+    stT += dt; const px0 = pos.x, py0 = pos.y;
     if (support && !curSeg()) support = null;
     const t = now(), fl = groundY();
     switch (st) {
@@ -222,6 +284,7 @@
         break;
       }
       case 'fall': {
+        if (stT <= dt * 1.5) { fallFrom = pos.y; const f = pos.y + FEET * scale, x = feetX(); let to = floorY(); if (settings.perch !== false) for (const s of platforms) if (x > s.x1 + 14 && x < s.x2 - 14 && s.y >= f) to = Math.min(to, s.y - FEET * scale); fallHigh = to - pos.y > 240 * scale; }
         const prevFeet = pos.y + FEET * scale;
         vel.y += 2600 * scale * dt; pos.y += vel.y * dt; pos.x = clamp(pos.x + vel.x * dt, minX(), maxX());
         const newFeet = pos.y + FEET * scale, fx = feetX(), base = floorY();
@@ -234,11 +297,16 @@
         if (land) support = { id: land.id, wx: land.wx };
         const gy = land ? land.y - Math.round(FEET * scale) : base;
         if (land || pos.y >= base) {
-          pos.y = gy; p.squash = clamp(vel.y / 5000, 0.08, 0.3); vel.x = vel.y = 0; sfx.thud(); setState('land');
+          pos.y = gy; p.squash = clamp(vel.y / 5000, 0.08, 0.3); vel.x = vel.y = 0; sfx.thud(); setState('land'); if (isLive() && !firstLanding) { if (actor) actor.play(fallHigh ? 'dropHigh' : 'dropLow'); say(fallHigh ? 'drophigh' : 'droplow', { noMotion: true }); }
         }
         sendPos(); break;
       }
       case 'land':
+        if (isLive()) {
+          if (!actor) { stT = 0; break; }
+          if (firstLanding ? stT > 0.45 : !actor.motion && stT > 0.4) { setState('idle'); nextAct = now() + rand(4, 8); if (firstLanding) { firstLanding = false; perform('greet'); say(Math.random() < 0.5 ? 'greet' : dayEvent(), { noMotion: true }); } }
+          break;
+        }
         if (stT > 0.4) { setState('idle'); say(firstLanding ? 'greet' : 'drop'); firstLanding = false; nextAct = now() + rand(6, 10); }
         break;
       case 'idle':
@@ -247,10 +315,13 @@
         break;
       case 'walk': {
         const dir = walkTarget > pos.x ? 1 : -1;
-        pos.x += dir * 62 * scale * dt; p.walkPhase += dt * 9;
+        pos.x += dir * (isLive() ? walkSpeed * Live.ease(Math.min(stT / 0.45, 1)) : 62) * scale * dt; p.walkPhase += dt * 9;
         if ((dir > 0 && pos.x >= walkTarget) || (dir < 0 && pos.x <= walkTarget)) { pos.x = walkTarget; setState('idle'); }
         sendPos(); break;
       }
+      case 'act': if (!actor || !actor.motion) setState('idle'); break;
+      case 'wake': if (!actor || !actor.motion) { setState('idle'); const f = afterWake; afterWake = null; if (f) f(); } break;
+      case 'pat': if (t - patAt > 0.9) { setState('idle'); interact(); } break;
       case 'wave': if (stT > 1.7) setState('idle'); break;
       case 'spell':
         if (starPos && stT > 0.4 && Math.random() < 0.5) sparkle(starPos.x, starPos.y, 1, 70);
@@ -259,11 +330,11 @@
         break;
       case 'sleep':
         zTimer -= dt;
-        if (zTimer <= 0) { zTimer = 1.5; particles.push({ type: 'z', x: W / 2 + 46, y: FEET - 190, vx: 12, vy: -26, life: 2.4, age: 0, size: 12 }); }
+        if (zTimer <= 0) { zTimer = isLive() ? 2.2 : 1.5; const h = actor && actor.anchors; particles.push({ type: 'z', x: h ? W / 2 + h.head[0] + 34 : W / 2 + 46, y: h ? FEET + h.head[1] - 34 : FEET - 190, vx: 12, vy: -26, life: 2.4, age: 0, size: isLive() ? 16 : 12 }); }
         break;
     }
     // stay on the floor if the work area changes
-    if (['idle', 'walk', 'wave', 'spell', 'sleep', 'land'].includes(st) && Math.abs(pos.y - fl) > 1) {
+    if (['idle', 'walk', 'wave', 'spell', 'sleep', 'land', 'act', 'pat', 'wake'].includes(st) && Math.abs(pos.y - fl) > 1) {
       if (pos.y < fl) { vel.y = 0; setState('fall'); } else { pos.y = fl; sendPos(); }
     }
 
@@ -281,6 +352,12 @@
       talkLevel = Math.max(talkLevel * Math.pow(0.001, dt), 0.35 + 0.45 * Math.abs(Math.sin(t * 11) * Math.sin(t * 3.7 + 1)));
     } else talkLevel = 0;
 
+    if (isLive()) { // the engine blends the poses itself
+      moved.x = (pos.x - px0) / scale; moved.y = (pos.y - py0) / scale; // carried by the mouse the window moves outside this loop
+      if (st === 'drag') { moved.x = dragVx * dt / scale; moved.y = 0; }
+      const age = t - cursorMovedAt, on = age < 5 && !['sleep', 'walk'].includes(st), hd = actor && actor.anchors ? actor.anchors.head : [0, -390];
+      if (actor) actor.update(dt, { st, stT, support: !!support, high: fallHigh, look: on, lookX: clamp((cursor.x - (W / 2 + hd[0]) * scale) / (300 * scale), -1, 1), lookY: clamp((cursor.y - (FEET + hd[1]) * scale) / (300 * scale), -1, 1), talk: talkLevel, facing, walkPhase: p.walkPhase, blink: blinkT >= 0 ? 1 : 0, dragAng, dx: moved.x, dy: moved.y });
+    }
     // pose targets
     const tg = { bodyRot: 0, headRot: Math.sin(t * 0.9) * 0.025, armL: 0.45, armR: 0.15, crouch: 0, dangle: 0, staffRot: 0.04, glow: 0.35, hatDroop: 0 };
     if (support && ['idle', 'wave', 'spell', 'sleep', 'land'].includes(st)) { tg.crouch = 1; tg.dangle = 1; }
@@ -355,10 +432,11 @@
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
     if (st !== 'drag' && st !== 'fall' && !support) {
-      ctx.fillStyle = 'rgba(20,10,40,0.2)'; ctx.beginPath(); ctx.ellipse(W / 2, FEET + 1, 50, 7, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(20,10,40,0.2)'; ctx.beginPath(); ctx.ellipse(W / 2, FEET + 1, isLive() ? 46 : 50, 7, 0, 0, Math.PI * 2); ctx.fill();
     }
     ctx.save(); ctx.translate(W / 2, FEET);
-    if (character.type === 'builtin') {
+    if (character.type === 'live') { if (actor) { ctx.translate(0, 0); if (p.squash > 0.002) ctx.scale(1 + p.squash * 0.22, 1 - p.squash * 0.3); actor.draw(ctx); const a = actor.anchors.special; const want = H - FEET - actor.anchors.top[1] + 32; bubbleY += (clamp(want, 200, H - 70) - bubbleY) * 0.14; document.documentElement.style.setProperty('--bb', bubbleY.toFixed(1)); starPos = { x: W / 2 + a[0], y: FEET + a[1] }; } }
+    else if (character.type === 'builtin') {
       ctx.scale(facing, 1);
       const sp = window.drawLumi(ctx, p, t);
       if (sp) starPos = { x: sp.x / (scale * dpr), y: sp.y / (scale * dpr) };
@@ -388,16 +466,22 @@
   }
 
   // ---------- mouse ----------
+  const probe = document.createElement('canvas'); probe.width = probe.height = 1; const pctx = probe.getContext('2d', { willReadFrequently: true });
   function hit(clientX, clientY) {
     const x = Math.floor(clientX * dpr), y = Math.floor(clientY * dpr);
     if (x < 0 || y < 0 || x >= canvas.width || y >= canvas.height) return false;
-    return ctx.getImageData(x, y, 1, 1).data[3] > 70;
+    pctx.clearRect(0, 0, 1, 1); pctx.drawImage(canvas, x, y, 1, 1, 0, 0, 1, 1); return pctx.getImageData(0, 0, 1, 1).data[3] > 70;
   }
   let pressed = false, dragging = false, pressX = 0, pressY = 0, ignoring = true;
   function setIgnore(b) { if (b !== ignoring) { ignoring = b; mate.setIgnore(b); } }
+  let lastHit = 0, lastMX = 0;
   window.addEventListener('mousemove', (e) => {
+    if (!pressed && actor && actor.anchors) { // stroking the head
+      const a = actor.anchors, dx = e.clientX / scale - W / 2 - a.head[0], dy = e.clientY / scale - FEET - a.head[1], t = now(), step = Math.abs(e.clientX - lastMX) / scale; lastMX = e.clientX;
+      if (Math.hypot(dx, dy * 0.9 + 6) < a.headR * 1.15) { patMoved = t - patLast > 0.6 ? 0 : patMoved + Math.min(step, 40); patLast = t; if (patMoved > 130 || st === 'pat') pat(); } else patMoved = 0;
+    }
     if (pressed && !dragging && Math.hypot(e.screenX - pressX, e.screenY - pressY) > 4) {
-      dragging = true; support = null; interact(); mate.dragStart(); setState('drag'); dragAng = 0; dragAngVel = 0; dragVx = 0;
+      dragging = true; support = null; interact(); mate.dragStart(); if (actor) actor.stop(); setState('drag'); dragAng = 0; dragAngVel = 0; dragVx = 0;
       lastScreenX = e.screenX; lastMoveT = now(); sfx.whoosh();
       if (Math.random() < 0.6) say('drag');
     }
@@ -406,7 +490,7 @@
       dragVx = dragVx * 0.6 + ((e.screenX - lastScreenX) / dtm) * 0.4; lastScreenX = e.screenX; lastMoveT = t;
       return;
     }
-    if (!pressed) setIgnore(!hit(e.clientX, e.clientY));
+    if (!pressed && now() - lastHit > 0.03) { lastHit = now(); setIgnore(!hit(e.clientX, e.clientY)); }
   });
   window.addEventListener('mouseleave', () => { if (!pressed) setIgnore(true); });
   window.addEventListener('mousedown', (e) => {
@@ -432,11 +516,12 @@
   mate.on('platforms', setPlatforms);
   mate.on('env', (e) => { env = e; pos.x = e.x; pos.y = e.y; sentX = sentY = null; });
   mate.on('settings', (s) => { const old = settings; settings = s; if (s.scale !== old.scale) resize(); if (!s.voice) stopVoice(); });
-  mate.on('character', (ch) => { stopVoice(); loadCharacter(ch); setState('wave'); if (starPos) sparkle(W / 2, FEET - 150, 18, 160); say('greet'); interact(); });
+  mate.on('character', (ch) => { stopVoice(); loadCharacter(ch); if (ch.type === 'live') { setState('idle'); liveReady.then(() => { if (character !== ch) return; perform('greet'); say('greet', { noMotion: true }); interact(); }); return; } setState('wave'); if (starPos) sparkle(W / 2, FEET - 150, 18, 160); say('greet'); interact(); });
   mate.on('action', (a) => {
     if (a === 'say') { interact(); say('idle'); }
     if (a === 'spell') castSpell();
     if (a === 'nap') nap();
+    if (a === 'alarm') alarm();
   });
 
   loadCharacter(init.character);
@@ -448,8 +533,10 @@
     const wait = (s) => new Promise((r) => setTimeout(r, s * 1000));
     const failed = [], checks = {};
     const check = (name, ok, info) => { checks[name] = { ok: !!ok, info }; if (!ok) failed.push(name); console.log((ok ? 'ok   ' : 'FAIL ') + name + (info !== undefined ? ' ' + JSON.stringify(info) : '')); };
+    const want = (p) => !init.part || init.part === p;
     try {
       settings.sounds = false;
+      if (want('core')) {
       await wait(1.6);
       check('lands on floor', st !== 'fall' && Math.abs(pos.y - floorY()) <= 1, { y: pos.y, floor: floorY() });
       const e1 = await mate.test.env();
@@ -501,6 +588,7 @@
       await mate.test.shot('08-large');
       await mate.test.scale(1); await wait(0.4);
       stopVoice();
+      } if (want('sprites')) {
       const sw = await mate.test.switchChar('pip'); await wait(1.0);
       check('switch to sprite character', sw && character.id === 'pip' && !!sprites.idle, Object.keys(sprites));
       await mate.test.shot('09-pip-greet');
@@ -535,6 +623,7 @@
         nap(); await wait(1.2); stopVoice(); bubble.classList.remove('show'); await mate.test.shot('26-c-sleep');
         setPlatforms([]); await wait(1.2);
       }
+      } if (want('bones')) {
       stopVoice(); setPlatforms([]);
       if (await mate.test.switchChar('kiko')) {
         await wait(1.0);
@@ -557,8 +646,43 @@
       }
       const ed = await mate.test.editor();
       check('joint editor loads, moves a joint and saves', ed.layers === 15 && ed.before !== ed.after && ed.saved && ed.savedFile, ed);
+      }
+      if (init.liveIds.includes(init.part)) await liveTest(init.part);
       check('no script errors', errors.length === 0, errors);
     } catch (e) { failed.push('exception: ' + e.message); console.log('EXCEPTION', e.stack); }
+    async function liveTest(id) {
+      const S = (n) => mate.test.shot(n), hush = () => { stopVoice(); bubble.classList.remove('show'); };
+      await mate.test.switchChar(id); await liveReady; await wait(1.2);
+      check('live character loads', !!actor && character.type === 'live', { layers: Object.keys(character.parts).length, walkSpeed: Math.round(walkSpeed) });
+      check('greets with a subtitle', bubble.classList.contains('show'), bubble.textContent); await S('01-greet');
+      const need = ['greet', 'wave', 'click2', 'talk1', 'idle1', 'idle2', 'idle3', 'sit1', 'wake', 'dropLow', 'dropHigh', 'special'], have = actor.motionNames(), miss = need.filter((n) => !have.includes(n));
+      check('has all required motions', !miss.length, { count: have.length, miss });
+      const per = {}; character.script.forEach((l) => { per[l.event] = (per[l.event] || 0) + 1; });
+      check('voice script is complete', character.script.length === 46 && character.script.every((l) => l.ja && l.en && l.zh && (!l.motion || have.includes(l.motion))), per);
+      // watch every frame: the biggest frame-to-frame change of speed of any joint
+      let prev = null, pv = null, worst = { px: 0 }, frames = 0, t0 = now(), slow = 0, last = now(), at = actor.t, watching = true;
+      (function watch() { if (!watching) return; const T = now(), real = T - last, gap = actor.t - at; last = T; at = actor.t; frames++; if (real > 0.034) slow++; if (gap < 0.004) { requestAnimationFrame(watch); return; }
+        const R = actor.anchors && actor.anchors.rig; if (R) { const J = [R.headC, R.arms.L.wrist, R.arms.R.wrist, R.legs.L.ankle, R.legs.R.ankle], v = prev && J.map((q, i) => [(q[0] - prev[i][0]) / Math.max(gap, 0.008), (q[1] - prev[i][1]) / Math.max(gap, 0.008)]); if (v && pv && gap < 0.03) v.forEach((a, i) => { const d = Math.hypot(a[0] - pv[i][0], a[1] - pv[i][1]) / 60; if (d > worst.px) worst = { px: d, joint: i, st, motion: actor.motion && actor.motion.name }; }); prev = J; pv = gap < 0.03 ? v : null; }
+        requestAnimationFrame(watch); })();
+      const quiet = async () => { hush(); setState('idle'); actor.stop(); nextAct = now() + 999; lastInteract = now(); await wait(0.9); };
+      await quiet(); await S('02-idle');
+      check('hit test: body is solid, corner is not', hit((W / 2) * scale, (FEET - 280) * scale) && !hit(5, 5));
+      click(); await wait(0.6); check('click reaction', st === 'act' && !!actor.motion, actor.motion && actor.motion.name); await S('03-click');
+      hush(); let peak = 0; talking = true; talkUntil = now() + 1; for (let i = 0; i < 20; i++) { peak = Math.max(peak, actor.q.mouth); await wait(0.04); } check('mouth moves with speech', peak > 0.3, peak);
+      await quiet(); for (let i = 0; i < 12; i++) { pat(); await wait(0.08); } check('petting', st === 'pat'); await S('04-pat'); await wait(1.2); check('petting ends', st === 'idle' || st === 'act', st);
+      await quiet(); castSpell(); await wait(actor.model.motions.special.dur * 0.5); check('special action', actor.motion && actor.motion.name === 'special'); await S('05-special'); await wait(actor.model.motions.special.dur * 0.5 + 0.3);
+      await quiet(); const x0 = pos.x; walkTarget = pos.x - 260; facing = -1; setState('walk'); await wait(1.2); await S('06-walk'); await wait(0.6); check('walks', x0 - pos.x > 60, { px: x0 - pos.x }); setState('idle');
+      await quiet(); nap(); await wait(3); check('sleeps', st === 'sleep' && actor.q.eyeL < 0.1); await S('07-sleep');
+      hush(); click(); await wait(1); check('wakes up with her own motion', st === 'wake' && actor.motion && actor.motion.name === 'wake'); await S('08-wake'); await wait(actor.model.motions.wake.dur + 0.2); check('awake again', st !== 'wake' && st !== 'sleep', st);
+      const carry = async (h, shot) => { hush(); actor.stop(); setState('drag'); for (let i = 0; i < 20; i++) { pos.y += (floorY() - h * scale - pos.y) * 0.25; dragVx = Math.sin(i / 3) * 300; sendPos(); await wait(0.03); } if (shot) await S(shot); dragAng = 0; vel.x = vel.y = 0; setState('fall'); let n = 0; while (st === 'fall' && n++ < 100) await wait(0.02); await wait(0.45); };
+      await quiet(); await carry(90, '09-drag'); check('drop from low', actor.motion && actor.motion.name === 'dropLow', actor.motion && actor.motion.name); await S('10-droplow'); await wait(1.8);
+      await quiet(); await carry(Math.min(420, (env.wa.height - 100) / scale - 200)); check('drop from high', actor.motion && actor.motion.name === 'dropHigh', actor.motion && actor.motion.name); await S('11-drophigh'); await wait(3.2); check('recovers after a high drop', st === 'idle' || st === 'act', st);
+      await quiet(); const fx = feetX(), py = floorY() + FEET * scale - 230; setPlatforms([{ id: 21, wx: fx - 220, x1: fx - 220, x2: fx + 220, y: py }]); pos.y = floorY() - 330; sendPos(); setState('fall'); await wait(2.6);
+      hush(); check('sits on a window', !!support && actor.q.sit > 0.9, { sit: actor.q.sit }); await S('12-sit'); perform('sit1'); await wait(1.4); await S('13-sit1'); await quiet(); nap(); await wait(2.6); await S('14-sit-sleep'); setPlatforms([]); await wait(2.2);
+      await quiet(); const e1 = await mate.test.env(); check('window follows position', Math.abs(e1.y - Math.round(pos.y)) <= 1);
+      watching = false; const fps = frames / (now() - t0);
+      check('runs smoothly', fps > 40, { fps: Math.round(fps), slowFrames: slow, frames }); check('no sudden jumps between animations', worst.px < 9, worst);
+    }
     stopVoice();
     mate.test.done({ failed, checks, voiceStats });
   }
