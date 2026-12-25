@@ -1,10 +1,16 @@
-// Nemu: the sleepy puzzle prodigy who floats. Painted layers (characters/nemu/parts) over the live skeleton.
+// Nemu: the sleepy puzzle prodigy who floats. Painted layers (characters/nemu/parts) over the live skeleton; her head (face and the hair round it) is cut from the design picture.
 // She never stands: on the floor she hovers in a seated pose (g.air keeps her weight off her feet, g.rise sets the height), and her long hair hangs on chains.
 (function () {
   const { sin, cos, abs, min, max, PI, hypot, atan2, sign } = Math;
-  const D = { headUp: 45.4, headW: 25, headH: 28.85, neckY: -357, shoulderY: -342, shoulderW: 31.5, hipY: -222, hipW: 17, thigh: 74, shin: 108, ankle: 40, kneeR: 13, upperArm: 68, foreArm: 66, seat: 15, faceDepth: 0.6 };
+  const D = { headUp: 23.5, headW: 25, headH: 28.85, neckY: -379.7, shoulderY: -342, shoulderW: 31.5, hipY: -222, hipW: 17, thigh: 74, shin: 108, ankle: 40, kneeR: 13, upperArm: 68, foreArm: 66, seat: 15, faceDepth: 0.6 };
   const DD = { ...Live.DIMS, ...D }, { env, ease, lerp, lerpP, clamp, noise } = Live;
   const win = (t, a, b, i, o) => env(t - a, b - a, i, o); // 0 -> 1 -> 0 between the times a and b
+  // Her head is the design picture's own head (characters/nemu/source/design.png): face, eyes, mouth and the hair round the head (dCap in front, dSide behind her shoulders) are cut from it by tools/prep/nemu_prep.py.
+  // The pieces keep the picture's orientation; REF says where the head centre is in the picture, how large a pixel is and how far the head is tilted there. At rest she holds exactly that tilt.
+  const REF = { roll: -0.15865, cx: 665.4, cy: 210.5, u: 0.2234 }, RC = cos(REF.roll), RS = sin(REF.roll);
+  const BOX = {dArc: [523, 6, 676, 118], dCap: [488, 40, 850, 688], dSide: [400, 41, 952, 530], dNape: [583, 283, 763, 359], dFace: [564, 125, 773, 350], dEyeL: [562, 228, 664, 292], dEyeR: [686, 210, 780, 272], dMouth: [658, 296, 694, 320]}; // where each piece lies in the picture
+  const headXY = (px, py) => { const dx = (px - REF.cx) * REF.u, dy = (py - REF.cy) * REF.u; return [dx * RC + dy * RS, -dx * RS + dy * RC]; }; // picture pixel -> head coordinates
+  const put = (L, name, f, nx, ny, o) => { const b = BOX[name], g = []; for (let j = 0; j <= ny; j++) { const row = []; for (let i = 0; i <= nx; i++) { const h = headXY(lerp(b[0], b[2], i / nx), lerp(b[1], b[3], j / ny)); row.push(f(h[0], h[1])); } g.push(row); } return L.mesh(name, g, o); };
   const HIP = DD.hipY - DD.shoulderY, FINGER = 15; // wrist to fingertip
 
   // ================================================================ inverse kinematics (as in sayo.js)
@@ -52,14 +58,15 @@
   // extra channels in g.prop (all fade by themselves): float pool drift lift puff = hair and cloth; splayL splayR = shins; handL handR = hand out of the sleeve, near = hand towards the viewer; hug pillow console cube spin solved spark boop yawn
   function pose(g, I, t, A) {
     const st = I.st, seated = I.support && !['drag', 'fall', 'walk'].includes(st), p = g.prop, d = I.dragAng || 0;
-    g.sway *= 0.35; g.lean *= 0.5; g.roll = g.roll * 0.6 - 0.1; g.form = 0; g.blush = 0.25; g.browForm = -0.08; // calm and sleepy: small movements, head a little to one side
-    if (I.look && st !== 'sleep' && st !== 'walk') { g.yaw -= I.lookX * 0.17; g.pitch -= I.lookY * 0.1; g.bodyYaw -= I.lookX * 0.07; } // follows with her eyes more than with her head
+    g.sway *= 0.35; g.lean *= 0.5; g.roll = REF.roll + (g.roll - REF.roll) * 0.6; g.form = 0; g.blush = 0.25; g.browForm = -0.08; // calm and sleepy: small movements, head a little to one side
+    g.yaw -= noise(t * 0.45, 2) * 0.072; // her head hardly sways by itself (the shared idle adds noise * 0.08), so a turn to the left is as large as one to the right
+    if (I.look && st !== 'sleep' && st !== 'walk') { g.yaw -= I.lookX * 0.1; g.pitch -= I.lookY * 0.04; g.bodyYaw -= I.lookX * 0.02; } // follows the cursor with her whole head, a little less than the others
     arms(g, t); p.float = seated ? 0.35 : 1; p.pool = seated || st === 'drag' || st === 'fall' ? 0 : 1;
     if (seated) { Live.leg(g, 'L', 1.36, 1.42 + sin(t * 1.3) * 0.1, -0.02); Live.leg(g, 'R', 1.34, 1.36 + sin(t * 1.3 + 2.3) * 0.1, -0.02); p.splayL = 0.12; p.splayR = 0.1; g.bodyPitch = 0; }
     else if (st !== 'drag') float(g, t);
     if (st === 'idle') { const dz = ease((noise(t * 0.23, 7) - 0.3) * 2.2); eyes(g, 1 - 0.42 * dz); g.pitch += 0.07 * dz; g.roll -= 0.03 * dz; } // waves of drowsiness
     if (st === 'walk') { // drifts sideways in her floating pose, everything that hangs trails behind
-      const f = I.facing; g.bodyYaw = 0.13 * f; g.yaw = 0.24 * f; g.lean = 0.085 * f; g.roll = 0.05 * f; g.pitch = 0.03; g.sway = 0; g.lookX = 0.6 * f; g.lookY = 0.1; p.drift = f;
+      const f = I.facing; g.bodyYaw = 0.13 * f; g.yaw = 0.24 * f; g.lean = 0.085 * f; g.roll = REF.roll * 0.5 + 0.06 * f; g.pitch = 0.03; g.sway = 0; g.lookX = 0.6 * f; g.lookY = 0.1; p.drift = f;
       p.splayL = 0.2 + 0.14 * f; p.splayR = 0.15 - 0.14 * f; g.La += 0.1 * f; g.Lea += 0.16 * f; g.Ra -= 0.1 * f; g.Rea -= 0.16 * f; g.rise = RISE + sin(t * 1.15) * 2;
     } else if (st === 'sleep') { // curled up low over the floor (or seated), sleeves round her pillow, cheek on it
       const b = sin(t * 1.25);
@@ -176,15 +183,16 @@
     // spreads on the floor (prop.pool) and keeps hanging straight down while she is carried at an angle.
     hair(r) {
       const p = r.prop, an = swing(r), ca = cos(an), sa = sin(an), hc = r.headC, t = r.t, flo = p.float || 0, drift = p.drift || 0, lift = p.lift || 0, puff = p.puff || 0, pool = p.pool || 0;
-      return (x0, y0, ph = 0) => {
-        const s = clamp(y0 / LEN, 0, 1.2), f = ease((s - 0.05) / 0.24), a = r.head(x0, CROWN + y0, -8), e = abs(x0) / 118;
-        let x = x0, y = y0;
-        x += sin(t * 0.85 - s * 3.3 + ph) * (1.5 + 5.5 * flo) * s ** 1.3 + x0 * s * (0.06 * flo + 0.26 * lift + 0.5 * puff * s) - drift * 50 * s ** 1.7;
-        y -= (lift * LEN * (0.2 + 0.2 * min(1, e)) + puff * (26 + 60 * min(1, e)) + abs(drift) * 8) * s ** 1.9 + sin(t * 0.6 + ph * 1.7) * 2.5 * flo * s;
+      const free = (x0, y0, ph = 0) => { // where it hangs when nothing carries it
+        const s = clamp(y0 / LEN, 0, 1.2), e = abs(x0) / 118;
+        const x = x0 + sin(t * 0.85 - s * 3.3 + ph) * (1.5 + 5.5 * flo) * s ** 1.3 + x0 * s * (0.06 * flo + 0.26 * lift + 0.5 * puff * s) - drift * 50 * s ** 1.7;
+        const y = y0 - (lift * LEN * (0.2 + 0.2 * min(1, e)) + puff * (26 + 60 * min(1, e)) + abs(drift) * 8) * s ** 1.9 - sin(t * 0.6 + ph * 1.7) * 2.5 * flo * s;
         let X = hc[0] + x * ca + (y + CROWN) * sa, Y = hc[1] - x * sa + (y + CROWN) * ca;
         if (pool > 0 && Y > FLOOR - 16) { const over = Y - FLOOR + 16, k = 13 * (1 - Math.exp(-over / 13)); X += (x0 < 0 ? -1 : 1) * (over - k) * 0.8 * pool * (0.4 + 0.6 * min(1, e)); Y = lerp(Y, FLOOR - 16 + k, pool); }
-        return [lerp(a[0], X, f), lerp(a[1], Y, f)];
+        return [X, Y];
       };
+      const F = (x0, y0, ph = 0) => { const f = ease((clamp(y0 / LEN, 0, 1.2) - 0.05) / 0.24), a = r.head(x0, CROWN + y0, -8), b = free(x0, y0, ph); return [lerp(a[0], b[0], f), lerp(a[1], b[1], f)]; };
+      F.free = free; return F;
     },
     // back hair: a sheet over chains that fan out from the crown. far = the darker layer behind
     hairBack(r, L, F, far) {
@@ -192,7 +200,7 @@
       const cols = m.map((c, i) => { const q = Array.from({ length: R }, (_, j) => { const v = (j / (R - 1)) ** 0.92, e = hbEdge(v), u = i / (C - 1), x0 = (far ? 0.5 - lerp(e[0], e[1], 1 - u) : lerp(e[0], e[1], u) - 0.5) * HBW * k0; return F(x0, v * LEN * (far ? 1.03 : 1), i * 0.9 + (far ? 2 : 0)); }); rest.push(q); return keepIn(r, pull(c, q, r.S, 0.45)); });
       for (let j = 1; j < R; j++) for (let i = 1; i < C; i++) { const gap = max(1.5, (rest[i][j][0] - rest[i - 1][j][0]) * 0.35), a = cols[i - 1][j], b = cols[i][j]; if (b[0] - a[0] < gap) { const mid = (a[0] + b[0]) / 2; a[0] = mid - gap / 2; b[0] = mid + gap / 2; } } // strands never cross
       for (let j = 0; j < R; j++) grid.push(cols.map((c) => c[j]));
-      L.mesh('hairBack', L.refine(grid, 16, 14), { fit: 'grow', flip: !!far, tint: far ? [0.93, 0.94, 0.985] : undefined });
+      L.mesh('hairBackD', L.refine(grid, 16, 14), { fit: 'grow', flip: !!far, tint: far ? [0.965, 0.968, 0.985] : undefined });
     },
     // long lock on a chain. o: { name, side, x, spread, y0, len, half, uv, ph, tint, taper }
     lock(r, L, F, c, o) {
@@ -226,7 +234,7 @@
       L.patch('hoodieBack', B, { x: 0, y: HOOD_Y, w: 107.8, h: HOOD_H * 0.25, rows: 4, cols: 12, z }, { uv: [0, 0, 1, 0.25], tint: t });
       L.patch('hoodieBack', B, { x: 0, y: HOOD_Y + HOOD_H * 0.25, w: 107.8, h: HOOD_H * 0.75, rows: 10, cols: 12, z }, { uv: [0, 0.25, 1, 1], tint: t, alpha: 1 - ease((up - 0.25) / 0.4) });
     },
-    hood(r, L) { L.patch('hoodClean', P.chest(r), { x: 0.4, y: -383.5, w: 86, h: 51, z: L.dome(14, 3) }); },
+    hood(r, L) { L.patch('hoodClean', P.chest(r), { x: 0.4, y: -383.5, w: 86, h: 51, z: L.dome(14, 3), warp: (x, y, u, v) => [x, y + 10 * (1 - ease((v + 1) / 1.2))] }); }, // its two wings lie as low as in the design: their tops do not show through her side hair
     // drawstrings hang from the eyelets of the hood
     strings(r, L) {
       const C = P.chest(r), lift = r.prop.lift || 0;
@@ -285,60 +293,68 @@
       if (sk > 0.001 && sk < 1) for (let i = 0; i < 9; i++) { const a = i * 0.698 + 0.4, d = 17 + 36 * (1 - (1 - sk) ** 2) * (0.7 + 0.3 * sin(i * 2.4)); L.sprite('sparkle', [c[0] + cos(a) * d, c[1] + sin(a) * d * 0.9 - sk * 6], (12 + 5 * sin(i * 1.7)) * sin(PI * sk ** 0.6) * 1.2, sk * 0.8 + i * 0.5, { alpha: min(1, sin(PI * sk) * 2.2) }); }
     },
     boop(r, L) { const k = r.prop.boop || 0; if (k < 0.01) return; const a = r.arms.R, c = cos(a.ang), s = sin(a.ang); L.sprite('sparkle', [a.wrist[0] + c * 22, a.wrist[1] + s * 22], 11 * sin(PI * min(1, k)) + 3 * k, r.t * 1.5, { alpha: min(1, k * 1.5) }); }, // little spark at the fingertip of her poke
-    // ---------------------------------------------------------------- head
-    // Eyes: at rest the half-lidded pair. q.wide (or an eye value above 1) opens the lids into the fully open pair, blinking squeezes whatever is shown towards the lower lid.
-    eye(r, L, s) {
-      const q = r.q, op0 = clamp(s < 0 ? q.eyeL : q.eyeR, 0, 1.15), sm = clamp(q.smileEye, 0, 1), op = min(1, op0) * (1 - ease(sm * 1.15)), aw = clamp(q.wide * 1.1 + max(0, op0 - 1) * 5, 0, 1);
-      const X = 11.35, low = 12.9, vis = ease((op - 0.1) / 0.22), lid = max(0.12, op), id = s < 0 ? 2 : 3;
-      if (vis > 0) {
-        const oa = ease(aw * 2.5), sa = 1 - ease((aw - 0.5) / 0.5), k = lerp(0.62, 1, aw) * lid, la = ease(aw * 1.4);
-        if (sa > 0) L.onFace(r, 'eyeSleepyWhite', s * (X + 0.47), low - 4.29 * lid, 17.6, { h: 9.1, sy: lid, flip: s < 0, mask: id, alpha: vis * sa });
-        if (oa > 0) L.onFace(r, 'eyeWhite', s * (X + 0.82), low - 6.55 * k, 18.15, { h: 13.5, sy: k, flip: s > 0, mask: id, alpha: vis * oa });
-        L.onFace(r, 'irisRef', s * X + clamp(q.lookX, -1.2, 1.2) * 1.5, low - 4.2 + clamp(q.lookY, -1.2, 1.2) * 0.8, 8.9 * (1 - 0.1 * aw), { h: 9.2 * (1 - 0.1 * aw), masked: id, alpha: vis });
-        if (la < 1) L.onFace(r, 'eyeSleepyLashB', s * (X + 0.47), low - 4.29 * lid, 17.6, { h: 9.1, sy: lid, flip: s < 0, alpha: vis * (1 - la) });
-        if (la > 0) L.onFace(r, 'eyeLash', s * (X + 0.82), low - 6.55 * k, 18.15, { h: 13.5, sy: k, flip: s > 0, alpha: vis * la });
-      }
+    // ---------------------------------------------------------------- head: the design's own face and hair (see REF)
+    // Eyes: the design's half-lidded eyes. A blink slides the upper lid down over them and ends in the closed line; the gaze moves the inside of the eye;
+    // q.wide (or an eye value above 1) lifts the lid a little further, q.smileEye ends in the content arc. Closed line and arc sit where the design's eye is.
+    eye(r, L, S) {
+      const q = r.q, s = S === 'L' ? -1 : 1, E = EYES[S], op0 = clamp(s < 0 ? q.eyeL : q.eyeR, 0, 1.15), sm = clamp(q.smileEye, 0, 1), op = min(1, op0) * (1 - ease(sm * 1.15)), aw = clamp(q.wide * 1.1 + max(0, op0 - 1) * 5, 0, 1);
+      const vis = ease((op - 0.1) / 0.22), lid = max(0.1, op) * (1 + 0.24 * aw * ease((op - 0.6) / 0.4)), top = E.top - 1, gx = clamp(q.lookX, -1.2, 1.2) * 0.8, gy = clamp(q.lookY, -1.2, 1.2) * 0.3;
+      if (vis > 0) put(L, 'dEye' + S, (x, y) => {
+        const w = ease(1 - ((x - E.x) / 5.6) ** 2 - ((y - E.low + 2.7) / 3.5) ** 2); x += gx * w; y += gy * w;                                            // the iris follows the gaze inside the lids
+        if (y < E.low) y = y >= top ? E.low - (E.low - y) * lid : y + (E.low - top) * (1 - lid) * (1 - ease((top - y) / 5));                                 // upper lid down (or up), the skin above follows
+        return r.face(x, y, 0.3);
+      }, 14, 10, { alpha: vis });
       const shut = min(1, (1 - vis) * 1.6), hp = ease((sm - 0.35) / 0.4);
-      if (shut > 0) { L.onFace(r, 'eyeClosed', s * X, low - 1.4, 14, { flip: s > 0, alpha: shut * (1 - hp) }); L.onFace(r, 'eyeHappy', s * X, low - 3.3, 14, { flip: s < 0, alpha: shut * hp }); }
+      if (shut > 0) { L.onFace(r, 'eyeClosed', E.x - s * 0.4, E.low - 1.2, 12.4, { flip: s > 0, alpha: shut * (1 - hp) }); L.onFace(r, 'eyeHappy', E.x - s * 0.4, E.low - 2.9, 12.4, { flip: s < 0, alpha: shut * hp }); }
     },
-    brow(r, L, s) { const q = r.q; L.onFace(r, 'brow', s * (12.2 - q.browForm * 0.8), -2.4 - q.brow * 2.6, 10.8, { a: s * (0.04 - q.browForm * 0.26), flip: s < 0, alpha: 0.85, tint: [0.66, 0.73, 0.92] }); },
-    // mouth: a small bar bent into her neutral arc (corners down) or a tiny smile (q.form > 0); it opens for speech and, with prop.yawn, into a long yawn
+    // mouth: the design's small arc at rest. For a smile or a pout a small bar is bent in its place; it opens for speech and, with prop.yawn, into a long yawn
     mouth(r, L) {
-      const q = r.q, m = clamp(q.mouth, 0, 1), yawn = clamp(r.prop.yawn || 0, 0, 1), op = ease((m - 0.05) / 0.16), y0 = 21.5, w = 2.7 + clamp(q.form, 0, 1) * 0.9, curve = 0.36 - clamp(q.form, -1, 1) * 0.85, n = 6, th = 0.34, g = [[], []];
-      if (op < 1) { for (let i = 0; i <= n; i++) { const u = (i / n) * 2 - 1, x = (u * w) / 2, y = y0 + curve * (u * u - 0.4), a = r.face(x, y - th, 0.4), b = r.face(x, y + th, 0.4); g[0].push([a[0], a[1]]); g[1].push([b[0], b[1]]); } L.mesh('mouthBar', g, { alpha: 1 - op }); }
+      const q = r.q, m = clamp(q.mouth, 0, 1), yawn = clamp(r.prop.yawn || 0, 0, 1), op = ease((m - 0.05) / 0.16), x0 = -1.3, y0 = 21.85, fm = clamp(q.form, -1, 1), bar = ease(abs(fm) * 3), w = 2.5 + max(0, fm) * 0.9, curve = 0.3 - fm * 0.8, n = 6, th = 0.32, g = [[], []];
+      if (op < 1 && bar < 1) put(L, 'dMouth', (x, y) => r.face(x, y, 0.4), 3, 2, { alpha: (1 - op) * (1 - bar) });
+      if (op < 1 && bar > 0) { for (let i = 0; i <= n; i++) { const u = (i / n) * 2 - 1, x = x0 + (u * w) / 2, y = y0 + curve * (u * u - 0.4), a = r.face(x, y - th, 0.4), b = r.face(x, y + th, 0.4); g[0].push([a[0], a[1]]); g[1].push([b[0], b[1]]); } L.mesh('mouthBar', g, { alpha: (1 - op) * bar }); }
       if (op > 0) {
-        const k = 0.35 + 0.65 * m, h = 2.3; if (yawn < 1) L.onFace(r, 'mouthOpen', 0, y0 + (h * k) / 2 - h * 0.2, 4.2 * (0.86 + 0.14 * m), { h, sy: k, alpha: op * (1 - yawn) });
-        if (yawn > 0) { const h2 = 8.4 * (0.5 + 0.5 * m); L.onFace(r, 'mouthO', 0, y0 + h2 * 0.36, 4.9, { h: h2, alpha: op * yawn }); }
+        const k = 0.35 + 0.65 * m, h = 2.2; if (yawn < 1) L.onFace(r, 'mouthOpen', x0, y0 + (h * k) / 2 - h * 0.2, 3.9 * (0.86 + 0.14 * m), { h, sy: k, alpha: op * (1 - yawn) });
+        if (yawn > 0) { const h2 = 8 * (0.5 + 0.5 * m); L.onFace(r, 'mouthO', x0, y0 + h2 * 0.36, 4.7, { h: h2, alpha: op * yawn }); }
       }
     },
     face(r, L) {
-      L.headPatch(r, 'headBase', { y: -28.85, w: 48.2, h: 57.7 }, { mask: 1 });
-      L.headPatch(r, 'fxFringe', { x: HF.x, y: HF.y + 1.7, w: HF.w, h: HF.h, lift: 1 }, { masked: 1, alpha: 0.3 });
-      const bl = ease((clamp(r.q.blush, 0, 1) - 0.35) / 0.45); for (const s of [-1, 1]) L.onFace(r, 'fxBlush', s * 13.6, 16.2, 9.4, { alpha: bl * 0.85, masked: 1, flip: s < 0 });
-      for (const s of [-1, 1]) P.eye(r, L, s);
+      put(L, 'dFace', (x, y) => r.face(x, y), 12, 12, { mask: 1 });
+      const bl = ease((clamp(r.q.blush, 0, 1) - 0.35) / 0.45); for (const s of [-1, 1]) L.onFace(r, 'fxBlush', s * 11.8 + 0.6, 16, 8.6, { alpha: bl * 0.85, masked: 1, flip: s < 0 });
+      for (const S of ['L', 'R']) P.eye(r, L, S);
       P.mouth(r, L);
     },
-    // front hair wrapped round the skull; the fringe and the side strands lag a little behind the head. The long arc strand on the crown is a spring.
-    hairFront(r, L) {
-      const H = r.head, S = r.S, m = r.mem, rows = [-4, 15, 34], l = [-30, 0, 30].map((x, i) => lag(m.front[i], rows.map((y) => H(x, y, i === 1 ? 14 : 4)), S, 0.86));
-      const head = (x, y, z) => { const p = H(x, y, z), v = clamp((y + 4) / 19, 0, 1.999), i = Math.floor(v), f = v - i, wl = clamp(-x / 30, 0, 1), wr = clamp(x / 30, 0, 1), w = [wl, 1 - wl - wr, wr], d = (n) => w.reduce((a, k, c) => a + k * lerp(l[c][i][n], l[c][i + 1][n], f), 0); return [p[0] + d(0), p[1] + d(1), p[2]]; };
-      L.headPatch({ head, faceZ: r.faceZ }, 'hairFront', { x: HF.x, y: HF.y, w: HF.w, h: HF.h, lift: 3 });
-      const root = H(0.46, -33.9, 3), tip = H(0.46, -62, 3), c = pull(m.aho, [root, lerpP(root, tip, 0.5), tip], S, 0.7), a0 = atan2(tip[0] - root[0], root[1] - tip[1]), a1 = atan2(c[2][0] - root[0], root[1] - c[2][1]);
-      L.sprite('ahogeArc', root, 34.2, a0 + (a1 - a0) * 1.5, { ax: 0.922, ay: 0.521 });
-      L.sprite('strand3', H(3.2, -33.4, 3), 10.5, a0 - 1.75 + (a1 - a0) * 2.2, { ax: 0.03, ay: 0.04 }); // flyaway strands: a short one beside the arc, one at her temple
-      const tp = H(-30.5, -9, 6); L.sprite('strand2', [tp[0] + l[0][1][0], tp[1] + l[0][1][1]], 17, a0 + 0.12 + l[0][2][0] * 0.03, { ax: 0.97, ay: 0.2 });
-      for (const s of [-1, 1]) P.brow(r, L, s);
+    // Where a point of the hair cut from the design is (x, y: head coordinates). Round the head it lies on a shell a little larger than the face and turns with the face under it.
+    // Below the chin it hangs free instead: it keeps the place it has in the picture under the head centre (there her head is tilted and the hair hangs straight down),
+    // moves with the long hair behind it (see hair) and lags on three chains: left, fringe, right.
+    capAt(r, F) {
+      const H = r.head, m = r.mem;
+      const base = (dx, dy, lift) => { const x = dx * RC + dy * RS, y = -dx * RS + dy * RC, a = H(x, y, r.shellZ(x, y, SHELL) + lift), w = ease((dy - 14) / 44); if (w <= 0) return a; const b = F.free(dx, dy - CROWN, 2 + dx * 0.04); return [lerp(a[0], b[0], w), lerp(a[1], b[1], w)]; };
+      const l = CAPX.map((x, i) => lag(m.front[i], CAPY[i].map((y) => base(x, y, 0)), r.S, i === 1 ? 0.86 : 0.7));
+      const row = (c, dy) => { const Y = CAPY[c], n = Y.length - 1; let i = 0; while (i < n - 1 && dy > Y[i + 1]) i++; const f = clamp((dy - Y[i]) / (Y[i + 1] - Y[i]), 0, 1); return [lerp(l[c][i][0], l[c][i + 1][0], f), lerp(l[c][i][1], l[c][i + 1][1], f)]; };
+      return (x, y, lift) => { const dx = x * RC - y * RS, dy = x * RS + y * RC, p = base(dx, dy, lift), wl = clamp(-dx / 24, 0, 1), wr = clamp(dx / 24, 0, 1), wc = 1 - wl - wr, a = row(0, dy), b = row(1, dy), c = row(2, dy); return [p[0] + a[0] * wl + b[0] * wc + c[0] * wr, p[1] + a[1] * wl + b[1] * wc + c[1] * wr]; };
+    },
+    // the dark hair behind her neck, seen under the jaw: it goes with the head, behind neck and headphones
+    nape(r, L) { put(L, 'dNape', (x, y) => r.head(x, y, -6), 8, 3); },
+    // the big side masses of her hair: over hood and shoulders (the picture's own gaps show them), behind headphones, drawstrings and face
+    side(r, L) { put(L, 'dSide', (x, y) => r.capAt(x, y, 2), 16, 14); },
+    // fringe, crown, the hair that frames her face with its two long front locks, clip, ribbon and ear: in front of everything. The long arc strand on the crown is a spring.
+    cap(r, L) {
+      const H = r.head, m = r.mem, at = r.capAt; put(L, 'dCap', (x, y) => at(x, y, 2), 12, 22);
+      const R0 = [5.55, -33.1], root = H(R0[0], R0[1], 12), tip = H(R0[0], R0[1] - 28, 12), c = pull(m.aho, [root, lerpP(root, tip, 0.5), tip], r.S, 0.7), da = (atan2(c[2][0] - root[0], root[1] - c[2][1]) - atan2(tip[0] - root[0], root[1] - tip[1])) * 1.5;
+      put(L, 'dArc', (x, y) => { const dx = x - R0[0], dy = y - R0[1], a = da * min(1, hypot(dx, dy) / 14), ca = cos(a), sa = sin(a); return at(R0[0] + dx * ca - dy * sa, R0[1] + dx * sa + dy * ca, 3); }, 8, 6);
     },
   };
-  const HF = { x: 0.3, y: -44.6, w: 82, h: 80.5 }, HOOD_Y = -365, HOOD_H = 161; // front hair picture on the head; top and height of the hoodie picture on the torso
+  const CAPX = [-25, 0, 29], CAPY = [[-4, 15, 34, 58, 84, 112], [-4, 15, 34], [-4, 15, 34, 58, 84, 112]]; // the three chains of the design's hair: where they hang under the head centre (as in the picture) and how far down they reach
+  const EYES = { L: { x: -11.9, low: 13.3, top: 5.6 }, R: { x: 11.1, low: 12.7, top: 5.5 } }, SHELL = 1.3; // eye centre, lower lid and top of the lash line in head coordinates; hair shell (see engine shellZ)
+  const HOOD_Y = -365, HOOD_H = 161; // top and height of the hoodie picture on the torso
 
   Live.register('nemu', {
-    dims: D, height: 440, motions, pose, parts: P,
+    dims: D, height: 440, rest: { roll: REF.roll, form: 0 }, motions, pose, parts: P, // at rest: the head tilt and the neutral mouth of the design picture
     init(m, L) {
       m.back = Array.from({ length: 9 }, (_, i) => new L.Chain({ stiff: 0.034, tip: 0.36, damp: 0.86, grav: 0, wind: 0.3, lift: 0.08, seed: i * 0.37 }));
       m.far = Array.from({ length: 7 }, (_, i) => new L.Chain({ stiff: 0.026, tip: 0.36, damp: 0.87, grav: 0, wind: 0.34, lift: 0.09, seed: 4 + i * 0.41 }));
-      m.lock = Array.from({ length: 6 }, (_, i) => new L.Chain({ stiff: 0.036, tip: 0.36, damp: 0.86, grav: 0, wind: 0.32, lift: 0.08, seed: 8 + i * 0.53 }));
-      m.front = [0, 1, 2].map((i) => new L.Chain({ stiff: i === 1 ? 0.16 : 0.1, seed: i + 5, lift: 0.05, wind: 0.3 })); m.aho = new L.Chain({ stiff: 0.12, damp: 0.88, tip: 0.6, seed: 3, lift: 0.1, wind: 0.5 });
+      m.lock = Array.from({ length: 4 }, (_, i) => new L.Chain({ stiff: 0.036, tip: 0.36, damp: 0.86, grav: 0, wind: 0.32, lift: 0.08, seed: 8 + i * 0.53 }));
+      m.front = [0, 1, 2].map((i) => new L.Chain(i === 1 ? { stiff: 0.16, seed: 6, lift: 0.05, wind: 0.3 } : { stiff: 0.1, tip: 0.4, damp: 0.87, grav: 0, seed: i + 5, lift: 0.07, wind: 0.3 })); m.aho = new L.Chain({ stiff: 0.12, damp: 0.88, tip: 0.6, seed: 3, lift: 0.1, wind: 0.5 });
       m.cuff = { L: new L.Chain({ stiff: 0.09, damp: 0.85, seed: 1, lift: 0.12, wind: 0.5, grav: 0.05 }), R: new L.Chain({ stiff: 0.09, damp: 0.85, seed: 2, lift: 0.12, wind: 0.5, grav: 0.05 }) };
       m.str = [0, 1].map((i) => new L.Chain({ stiff: 0.1, damp: 0.88, seed: 6 + i, lift: 0.1, wind: 0.6, grav: 0.06 })); m.hem = [0, 1, 2].map((i) => new L.Chain({ stiff: 0.12, damp: 0.86, seed: 11 + i, lift: 0.1, wind: 0.5, grav: 0.05 })); m.phone = new L.Chain({ stiff: 0.2, damp: 0.8, seed: 9, lift: 0.08, wind: 0.3 });
     },
@@ -348,16 +364,15 @@
       const pd = lag(m.phone, [C(0, -378, 10), C(0, -356, 10)], r.S, 0.9)[1], held = max(p.hug || 0, ease((p.console || 0) * 1.5));
       for (const k of ['L', 'R']) high[k] = max(held, ease((r.body(0, -318, 0)[1] - r.arms[k].wrist[1]) / 24)); // forearm in front of hood, hair and face (raised hand) or in front of what she holds
       P.hairBack(r, L, F, true); P.hairBack(r, L, F, false);
-      for (const s of [-1, 1]) P.lock(r, L, F, m.lock[s < 0 ? 0 : 1], { name: 'lockWide', side: s, x: 56, spread: 40, y0: 30, len: 300, half: 38.6, ph: 1.3 + s });
-      for (const s of [-1, 1]) P.lock(r, L, F, m.lock[s < 0 ? 2 : 3], { name: 'lockMid', side: s, x: 46, spread: 26, y0: 34, len: 276, half: 29, ph: 3.1 + s * 0.6 });
-      P.lining(r, L, B);
+      for (const s of [-1, 1]) P.lock(r, L, F, m.lock[s < 0 ? 0 : 1], { name: 'lockWideD', side: s, x: 46, spread: 50, y0: 56, len: 276, half: 38.6, ph: 1.3 + s });
+      for (const s of [-1, 1]) P.lock(r, L, F, m.lock[s < 0 ? 2 : 3], { name: 'lockMidD', side: s, x: 38, spread: 34, y0: 54, len: 258, half: 29, ph: 3.1 + s * 0.6 });
+      r.capAt = P.capAt(r, F); P.lining(r, L, B);
       for (const k of ['L', 'R'].sort((a, b) => r.legs[a].z - r.legs[b].z)) { const v = 1 - 0.1 * clamp((r.legs[k === 'L' ? 'R' : 'L'].z - r.legs[k].z) / 40, 0, 1); P.leg(r, L, k, [v, v, v + (1 - v) * 0.4]); } // the leg further back is a touch darker
       for (const k of ['L', 'R']) P.shorts(r, L, k);
-      P.phones(r, L, 'headphones', { d: pd }); P.neck(r, L); P.hoodie(r, L, B, 'hoodieFront');
+      P.phones(r, L, 'headphones', { d: pd }); P.nape(r, L); P.neck(r, L); P.hoodie(r, L, B, 'hoodieFront');
       for (const k of ['R', 'L']) { P.hand(r, L, k); P.sleeve(r, L, k); }
-      P.hood(r, L); P.strings(r, L); P.phones(r, L, 'cups', { d: pd });
-      for (const s of [-1, 1]) P.lock(r, L, F, m.lock[s < 0 ? 4 : 5], { name: 'lockThin', side: s, x: 31, spread: 3, y0: 44, len: 140, half: 16.5, uv: [0, 0, 1, 0.58], ph: 5 + s, taper: 1 });
-      P.pillow(r, L); P.face(r, L); P.hairFront(r, L); P.console(r, L);
+      P.hood(r, L); P.side(r, L); P.strings(r, L); P.phones(r, L, 'cups', { d: pd });
+      P.pillow(r, L); P.face(r, L); P.cap(r, L); P.console(r, L);
       for (const k of ['R', 'L']) if (high[k] > 0.004) { P.hand(r, L, k, { alpha: high[k] }); P.sleeve(r, L, k, { alpha: high[k], from: 0.42 }); }
       P.cube(r, L); P.boop(r, L);
       return { special: P.cubeAt(r) };

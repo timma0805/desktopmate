@@ -138,12 +138,14 @@
   const GROUP = (k) => (/^(yaw|pitch|roll)$/.test(k) ? 'head' : /^eye[LR]$/.test(k) ? 'lid' : /^look/.test(k) ? 'look' : k === 'mouth' ? 'mouth' : /^(smileEye|wide|brow|browForm|form|blush)$/.test(k) ? 'face' : /^[LR]L[fak]$/.test(k) ? 'leg' : /^[LR]/.test(k) ? 'arm' : /^(sit|air)$/.test(k) ? 'pose' : 'body');
   const KEYS = Object.keys(REST), KG = Object.fromEntries(KEYS.map((k) => [k, GROUP(k)]));
 
-  const DIMS = { headUp: 50, headW: 47, headH: 52, neckY: -334, shoulderY: -322, shoulderW: 32, hipY: -208, hipW: 14, thigh: 96, shin: 96, ankle: 16, kneeR: 12, upperArm: 58, foreArm: 53, seat: 16 };
+  const DIMS = { headUp: 50, headW: 47, headH: 52, neckY: -334, shoulderY: -322, shoulderW: 32, hipY: -208, hipW: 14, thigh: 96, shin: 96, ankle: 16, kneeR: 12, upperArm: 58, foreArm: 53, seat: 16, maxHeadYaw: 0.4, maxBodyYaw: 0.34 };
 
   // ---------------------------------------------------------------- skeleton
   function solve(D, q) {
-    const by = q.bodyYaw, cy = cos(by), sy = sin(by);
-    const Ry = (v) => [v[0] * cy + v[2] * sy, v[1], -v[0] * sy + v[2] * cy];
+    const lim = (v, m) => m * Math.tanh(v / m);
+    const by = q.bodyYaw, cy = cos(by), sy = sin(by), byT = lim(by, D.maxBodyYaw), cT = cos(byT), sT = sin(byT);
+    const Ry = (v) => [v[0] * cy + v[2] * sy, v[1], -v[0] * sy + v[2] * cy];          // limbs: full direction
+    const RyT = (v) => [v[0] * cT + v[2] * sT, v[1], -v[0] * sT + v[2] * cT];       // painted torso: limited turn
     const proj = (v) => [v[0], v[1] + v[2] * CAM, v[2]];
     const standLen = D.thigh + D.shin + D.ankle;
     const leg = (s, S) => {
@@ -174,7 +176,7 @@
     // torso: y is the standing height (negative), hips at D.hipY
     const tl = D.hipY - D.neckY;
     const body3 = (x, y, z) => {
-      const h = D.hipY - y, k = clamp(h / tl, 0, 1.3), an = q.lean * k, r = Ry([x, 0, z || 0]), pp = q.bodyPitch * k;
+      const h = D.hipY - y, k = clamp(h / tl, 0, 1.3), an = q.lean * k, r = RyT([x, 0, z || 0]), pp = q.bodyPitch * k;
       const cx = h * sin(an * 0.55), cyy = -h * cos(an * 0.55) * cos(pp * 0.55);
       return [px + cx + r[0] * cos(an), py + cyy + r[0] * sin(an) - r[2] * sin(pp), r[2] * cos(pp) + h * sin(pp * 0.55)];
     };
@@ -189,7 +191,7 @@
       arms[S] = { s, shoulder: a, elbow: b, wrist: c, j: [a, b, c], ang: Math.atan2(c[1] - b[1], c[0] - b[0]), front: wr[2] > 6, z: wr[2] };
     }
     // head
-    const nk = body3(0, D.neckY, 0), hy = 0.72 * Math.tanh((q.yaw + by) / 0.72), hp = q.pitch, hr = q.roll + q.lean * 0.6;
+    const nk = body3(0, D.neckY, 0), hy = lim(q.yaw + byT, D.maxHeadYaw), hp = q.pitch, hr = q.roll + q.lean * 0.6;
     const cY = cos(hy), sY = sin(hy), cP = cos(hp), sP = sin(hp), cR = cos(hr), sR = sin(hr);
     const rotH = (x, y, z) => { const x1 = x * cY + z * sY, z1 = -x * sY + z * cY, y2 = y * cP + z1 * sP, z2 = -y * sP + z1 * cP; return [x1 * cR - y2 * sR, x1 * sR + y2 * cR, z2]; };
     const nk2 = proj(nk), up = [sin(hr) * D.headUp + sin(hy) * 4, -cos(hr) * D.headUp + abs(sP) * 3];
@@ -198,7 +200,9 @@
     // points on the face surface (x, y from the head centre); z comes from the head's curvature
     const faceZ = (x, y) => { const v = 1 - (x / (D.headW * 1.08)) ** 2 - ((y - 4) / (D.headH * 1.35)) ** 2 * 0.55; return D.headW * (D.faceDepth || 0.5) * Math.sqrt(max(0.02, v)); };
     const face = (x, y, dz) => head(x, y, faceZ(x, y) + (dz || 0));
-    return { D, q, proj, body, body3, head, face, faceZ, headC: hc, neck: nk2, headYaw: hy, arms, legs, legAt, pelvis: proj([px, py, 0]), py };
+    // depth on a shell s times larger than the face (front hair, hats): it turns together with the face under it
+    const shellZ = (x, y, s) => s * faceZ(x / s, 4 + (y - 4) / s);
+    return { D, q, proj, body, body3, head, face, faceZ, shellZ, bodyYaw: byT, headC: hc, neck: nk2, headYaw: hy, arms, legs, legAt, pelvis: proj([px, py, 0]), py };
   }
 
   // ---------------------------------------------------------------- ready-made face parts and hands (all optional)
@@ -304,6 +308,7 @@
   function arm(g, S, a, f, ea, ef) { g[S + 'a'] = a; g[S + 'f'] = f; g[S + 'ea'] = ea; g[S + 'ef'] = ef; }
   function leg(g, S, f, k, a) { g[S + 'Lf'] = f; g[S + 'Lk'] = k; if (a !== undefined) g[S + 'La'] = a; }
   function basePose(g, I, A) {
+    if (I.still) return; // exact rest pose, for comparing with the design picture
     const t = A.t, st = I.st, T = I.stT, sitting = I.support && !['drag', 'fall', 'walk'].includes(st);
     // alive: weight shift, small head drift, breathing is separate (rig.breath)
     const w = noise(t * 0.5, 3);
@@ -314,7 +319,7 @@
       g.sit = 1; const sw = sin(t * 2.1) * 0.16, sw2 = sin(t * 2.1 + 1.9) * 0.16;
       leg(g, 'L', 1.32, 1.3 + sw, 0.05); leg(g, 'R', 1.32, 1.3 + sw2, 0.05); arm(g, 'L', 0.34, -0.12, 0.12, 0.2); arm(g, 'R', 0.34, -0.12, 0.12, 0.2); g.sway *= 0.3;
     }
-    if (I.look) { g.yaw += I.lookX * 0.42; g.pitch += I.lookY * 0.24; g.bodyYaw += I.lookX * 0.12; g.lookX = I.lookX; g.lookY = I.lookY; g.roll += I.lookX * 0.03; }
+    if (I.look) { g.yaw += I.lookX * 0.27; g.pitch += I.lookY * 0.19; g.bodyYaw += I.lookX * 0.13; g.lookX = I.lookX; g.lookY = I.lookY; g.roll += I.lookX * 0.03; }
     else { g.lookX = noise(t * 0.4, 8) * 0.35; g.lookY = noise(t * 0.35, 9) * 0.15; }
     const M = A.model.motions || {};
     if (st === 'walk') { // legs swing in the walking direction
@@ -356,7 +361,7 @@
       this.t += dt; const A = this, q = this.q;
       const g = { ...REST, ...(this.model.rest || {}) }; g.hands = { L: 'relax', R: 'relax' }; g.prop = {};
       basePose(g, I, A);
-      if (this.model.pose) this.model.pose(g, I, this.t, A);           // personality on top of the shared poses
+      if (this.model.pose && !I.still) this.model.pose(g, I, this.t, A);           // personality on top of the shared poses
       if (this.motion) {
         const keep = I.support ? ['LLf', 'LLa', 'LLk', 'RLf', 'RLa', 'RLk', 'sit', 'rise', 'air'].map((k) => [k, g[k]]) : null; // sitting: a motion may not move the seat or legs
         this.motion.t += dt;

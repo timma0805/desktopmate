@@ -1,11 +1,12 @@
 // Reika: headline singer of a jazz lounge. Slow, controlled, graceful, amused.
-// Painted layers (characters/reika/parts, derived ones built by characters/reika/prep.py) bent over the skeleton; one small draw function per part.
+// Painted layers (characters/reika/parts; the head is cut out of the design by characters/reika/source/prep_head.py, body and clothes are prepared by characters/reika/prep.py) bent over the skeleton; one small draw function per part.
 // Numbers marked "ref" are pixels of her reference picture: U = units per ref pixel, X(x) / Y(y) = where a ref pixel lies in the figure (toe tips at y = +3).
 (function () {
   const { sin, cos, max, min, PI, hypot, abs, tanh, sqrt, atan2, exp, log } = Math, L = Live, CAM = 0.26;
   const { ease, env, lerp, noise, clamp } = L, mid = L.lerpP;
   const U = 0.2204, X = (x) => (x - 680) * U, Y = (y) => (y - 2005) * U + 3;
   const D = { headUp: 24, headW: 17.5, headH: 32, neckY: -377.5, shoulderY: -357, shoulderW: 36, hipY: -249, hipW: 20, thigh: 90, shin: 105, ankle: 54, kneeR: 21, upperArm: 60, foreArm: 61, seat: 17, faceDepth: 0.6 };
+  const DIM = { ...L.DIMS, ...D };                               // complete sizes, as the engine uses them (its turn limits included)
   // window: 0 -> 1 between a and a+i, back to 0 between b-o and b
   const win = (t, a, b, i, o) => ease((t - a) / i) * ease((b - t) / o);
   // move the targets towards o by k (0..1)
@@ -28,7 +29,7 @@
   // props used: hipX (hips shifted sideways), hipT (hip line tilted), slant (both shins to one side, added to the slant of the seat), step (0..1 walking), tipL / tipR (heel lifted, foot on its toe)
   function refit(r, P) {
     const q = r.q, by = q.bodyYaw, cy = cos(by), sy = sin(by), Ry = (v) => [v[0] * cy + v[2] * sy, v[1], -v[0] * sy + v[2] * cy], proj = (v) => [v[0], v[1] + v[2] * CAM, v[2]];
-    const air = clamp(q.air, 0, 1), sit = clamp(q.sit, 0, 1), step = clamp(P.step || 0, 0, 1), sc = lerp(1, STRIDE, step), slant = (P.slant || 0) + 0.3 * sit, lg = {};
+    const air = clamp(q.air, 0, 1), sit = clamp(q.sit, 0, 1), step = clamp(P.step || 0, 0, 1) * (1 - ease((max(q.LLk, q.RLk) - 1.35) / 0.75)), /* the longer stride is for walking legs, not while she still kneels */ sc = lerp(1, STRIDE, step), slant = (P.slant || 0) + 0.3 * sit, lg = {};
     for (const S of ['L', 'R']) {
       const s = S === 'L' ? -1 : 1, G = GAIT[S], f = G.f0 * step + (q[S + 'Lf'] - G.f0 * step) * sc, k = max(0, G.k0 * step + (q[S + 'Lk'] - G.k0 * step) * sc), a = q[S + 'La'] * s, g = f - k, kneel = ease((-g - 0.85) / 0.5), sl = slant + SIDE * ease((-g - 0.3) / 1.15);
       const d1 = [sin(a), cos(a) * cos(f), sin(f)]; let d2 = [LAT * sin(a) + sin(sl), cos(g), sin(g)]; const n = hypot(...d2); d2 = d2.map((v) => v / n);
@@ -74,7 +75,7 @@
   // o.pole = where the elbow points, o.out = the forearm comes up on the outer side, k = amount. The wrist bend goes to prop bL / bR.
   function reach(g, S, target, k, o) {
     if (k < 0.001) return;
-    const rig = refit(L.solve(D, g), g.prop), s = S === 'L' ? -1 : 1, T = target(rig), hl = o.hl === undefined ? 34 : o.hl, z = T[2] || 0, w = [T[0] - cos(o.ha) * hl, T[1] - sin(o.ha) * hl - z * CAM, z];
+    const rig = refit(L.solve(DIM, g), g.prop), s = S === 'L' ? -1 : 1, T = target(rig), hl = o.hl === undefined ? 34 : o.hl, z = T[2] || 0, w = [T[0] - cos(o.ha) * hl, T[1] - sin(o.ha) * hl - z * CAM, z];
     const sh = rig.body3(s * D.shoulderW, D.shoulderY, 0), v = w.map((x, i) => x - sh[i]), len = hypot(...v) || 1, u = v.map((x) => x / len);
     const A = D.upperArm, B = D.foreArm, d = clamp(len, 16, A + B - 1.5), ca = clamp((A * A + d * d - B * B) / (2 * A * d), -1, 1), sa = sqrt(1 - ca * ca);
     const p0 = o.pole || [s, 0.7, -0.15], dt = p0[0] * u[0] + p0[1] * u[1] + p0[2] * u[2], p1 = p0.map((x, i) => x - u[i] * dt), pl = hypot(...p1) || 1, p = p1.map((x) => x / pl);
@@ -110,9 +111,9 @@
   // ================================================================ personality on top of the shared poses
   function pose(g, I, t) {
     const st = I.st, sit = seated(I), calm = noise(t * 0.32, 4);
-    g.eyeL *= 0.96; g.eyeR *= 0.96; g.form = max(g.form, 0.5); g.blush = min(g.blush, 0.3); g.browForm += 0.04;
+    g.form = max(g.form, 0.5); g.blush = min(g.blush, 0.3);
     prop(g, 'browR', calm * 0.12);
-    if (!['walk', 'sleep', 'drag', 'fall'].includes(st)) g.roll += ROLL0; // head tilted to one side, as in her portrait
+    if (['walk', 'sleep', 'drag', 'fall'].includes(st)) g.roll -= ROLL0; // everywhere else the head is tilted to one side, as in the design
     if (sit) { // upright, knees together, both shins slanted to one side, hands resting in the lap
       const b = sin(t * 1.1) * 0.03;
       mix(g, { LLf: 1.4, LLk: 1.46 + b, LLa: -0.105, RLf: 1.4, RLk: 1.52 + b, RLa: -0.105, sway: g.sway * 0.4, lean: 0.02 + calm * 0.02, bodyPitch: 0.02 }, 1);
@@ -278,7 +279,7 @@
   function init(m) {
     const ch = (n, o) => Array.from({ length: n }, (_, i) => new L.Chain({ ...o, seed: (o.seed || 0) + i * (o.ds || 0.25) }));
     m.back = ch(11, { stiff: 0.07, tip: 0.36, damp: 0.91, lift: 0.05, wind: 1.1 }); m.inner = ch(9, { stiff: 0.085, tip: 0.4, damp: 0.9, lift: 0.05, wind: 0.9, seed: 3 });
-    m.front = ch(13, { stiff: 0.12, tip: 0.45, lift: 0.05, wind: 0.8, seed: 4, ds: 0.2 }); m.lock = ch(2, { stiff: 0.085, tip: 0.42, lift: 0.06, seed: 7, ds: 1.7 });
+    m.front = Array.from({ length: 13 }, (_, i) => new L.Chain({ stiff: i < 6 ? 0.095 : 0.12, tip: 0.44, lift: 0.05, wind: 0.8, seed: 4 + i * 0.2 }));
     m.ear = ch(2, { stiff: 0.16, lift: 0.02, grav: 0.035, wind: 0.35, seed: 1, ds: 1 }); m.gem = new L.Chain({ stiff: 0.2, lift: 0.02, grav: 0.03, wind: 0.3, seed: 5 }); m.chain = new L.Chain({ stiff: 0.13, lift: 0.04, grav: 0.05, wind: 0.5, seed: 6 });
     m.cuff = ch(2, { stiff: 0.13, tip: 0.8, damp: 0.86, lift: 0.1, wind: 0.6, seed: 8, ds: 1.3 }); m.fly = [0, 0];
   }
@@ -287,39 +288,41 @@
   // falling: hair opens like a fan. The rest shape bends outwards (s = -1 .. 1, side), more towards the tips
   function fan(r, rest, s) { const a = r.mem.fly[0] * s; if (abs(a) < 0.004) return rest; const n = rest.length - 1, out = [rest[0]]; for (let j = 1; j <= n; j++) { const dx = rest[j][0] - rest[j - 1][0], dy = rest[j][1] - rest[j - 1][1], q = a * (0.3 + 0.7 * j / n), c = cos(q), e = sin(q), p = out[j - 1]; out.push([p[0] + dx * c + dy * e, p[1] - dx * e + dy * c]); } return out; }
   function flyStep(r) { const f = r.mem.fly, S = r.S, to = clamp(S.dy / 11, 0, 1); if (S.reset) f[0] = f[1] = 0; for (let i = 0; i < S.steps; i++) { f[1] += (to - f[0]) * 0.014 - f[1] * 0.2; f[0] += f[1]; } }
-  // a ref pixel of the tilted portrait head -> head coordinates (origin between the eyes at y = 2)
+  // ================================================================ the head: cut out of the design picture (source/prep_head.py). Every layer keeps its place there (boxes in design pixels), so the head at rest IS the design, 1.12x larger about the chin
+  // design pixel -> head coordinates (origin between the eyes at y = 2, the tilt of the picture taken out)
   const EY = 2, c0 = cos(ROLL0), s0 = sin(ROLL0), refHead = (x, y) => { const dx = (x - 671.5) * U, dy = (y - 179.5) * U; return [dx * c0 + dy * s0, -dx * s0 + dy * c0 + EY]; };
+  // hair that hangs from the head: place of a design pixel below / beside the chin. The larger scale of the head runs out between SC0 and SC0 + SD
+  const CX = 687.3, CY = 273.5, SC0 = 290, SD = 160, sc = (y) => lerp(HEAD, 1, ease((y - SC0) / SD)), hangX = (x, y) => (x - CX) * sc(y) * U;
+  const hangY = (y) => { const d = y - SC0, t = clamp(d / SD, 0, 1); return U * ((min(y, SC0) - CY) * HEAD + (d > 0 ? d * HEAD - (HEAD - 1) * (SD * (t ** 3 - t ** 4 / 2) + max(0, d - SD)) : 0)); };
 
   // ---------------------------------------------------------------- hair
-  // sheet of hair: the first `pin` rows lie on the skull, the rest hangs on chains; at rest it is exactly the painted shape
-  function sheet(r, chains, n, rows, pin, px, py, z, kx, open) {
-    const cols = chains.map((c, i) => {
-      const u = i / (n - 1), on = (j) => { const x = px(u, j / rows), y = py(j / rows), h = refHead(x, y); return [h, x, y]; }, out = [];
-      for (let j = 0; j < pin; j++) { const [h] = on(j); out.push(r.head(h[0], h[1], z(h[0], h[1]))); }
-      const [h0, x0, y0] = on(pin), a = r.head(h0[0], h0[1], z(h0[0], h0[1])), rest = [a], ex = [(1 - HEAD) * h0[0], (1 - HEAD) * (h0[1] - CHIN)]; for (let j = pin + 1; j <= rows; j++) { const [, x, y] = on(j), k = ease((j - pin) / 2.5); rest.push([a[0] + (x - x0) * U + ex[0] * k, a[1] + (y - y0) * U + ex[1] * k]); } // the larger head does not push the long hair outwards
+  // sheet of hair: in every column the first rows lie on the head and turn with it, the rest hangs on a chain from there. Its outline does not get narrower when the head turns
+  const wideX = (r, x) => lerp(1, 1 / cos(r.headYaw), ease((abs(x) - 17) / 8));
+  function sheet(r, chains, rows, pin, px, py, z, kx, open) {
+    const wide = (x) => wideX(r, x), cols = chains.map((c, i) => {
+      const u = i / (chains.length - 1), P = pin(u), on = (j) => { const x = px(u, j / rows), y = py(j / rows), h = refHead(x, y); return [r.head(h[0] * wide(h[0]), h[1], z(h[0], h[1])), x, y]; }, out = [];
+      for (let j = 0; j < P; j++) out.push(on(j)[0]);
+      const [a, x0, y0] = on(P), rest = [a]; for (let j = P + 1; j <= rows; j++) { const x = px(u, j / rows), y = py(j / rows); rest.push([a[0] + hangX(x, y) - hangX(x0, y0), a[1] + hangY(y) - hangY(y0)]); }
       return [...out, ...swing(c, fan(r, rest, open(u)), r.S, kx)];
     });
     return Array.from({ length: rows + 1 }, (_, j) => cols.map((c) => c[j]));
   }
-  const BACKL = [1.2, 1.19, 1.12, 0.92, 0.82, 0.84, 0.88, 0.95, 1, 1.1, 1.14], BACKR = [1.1, 1.06, 0.92, 0.77, 0.82, 0.84, 0.9, 0.94, 1.02, 1.12, 1.14]; // width of the long hair from crown to tips, measured on the portrait
+  const BACKL = [0.8, 0.84, 0.88, 0.8, 0.84, 0.86, 0.88, 0.95, 1, 1.1, 1.14], BACKR = [0.8, 0.82, 0.82, 0.73, 0.83, 0.85, 0.9, 0.94, 1.02, 1.12, 1.14]; // width of the long hair from crown to tips: measured on the design; the crown stays inside the front hair
   function drawBackHair(r) {
-    const w = 1 + 0.1 * sin(r.q.bodyYaw) ** 2, open = (u) => (u - 0.5) * 2.3, wd = (u, v, half) => 674 + (u - 0.5) * 2 * half * w * tab(u < 0.5 ? BACKL : BACKR, v);
-    L.mesh('hairB', L.refine(sheet(r, r.mem.back, 11, 8, 1, (u, v) => wd(u, v, 386), (v) => 16 + v * 867, () => -9, 0.35, open), 16, 18));
-    L.mesh('hairIn', L.refine(sheet(r, r.mem.inner, 9, 8, 1, (u, v) => wd(u, 0.17 + v * 0.83, 290) + 4, (v) => 176 + v * 700, () => -7, 0.42, open), 16, 16), { uv: [0, 0.17, 1, 1] });
-    // the front hair on the far side of the parting hangs behind her shoulder: that part is drawn here, before the body
-    const F = frontGrid(r); L.mesh('hairFront', F.slice(HCUT).map((q) => q.slice(HSIDE)), { uv: [HSIDE / 24, HCUT / 20, 1, 1] });
+    const w = 1 + 0.1 * sin(r.bodyYaw) ** 2, open = (u) => (u - 0.5) * 2.3, wd = (u, v, half) => 674 + (u - 0.5) * 2 * half * w * tab(u < 0.5 ? BACKL : BACKR, v);
+    L.mesh('hairB', L.refine(sheet(r, r.mem.back, 8, () => 1, (u, v) => wd(u, 0.06 + v * 0.94, 386), (v) => 68 + v * 815, () => -3, 0.35, open), 16, 18), { uv: [0, 0.06, 1, 1] });
+    L.mesh('hairIn', L.refine(sheet(r, r.mem.inner, 8, () => 1, (u, v) => wd(u, 0.17 + v * 0.83, 290) + 4, (v) => 176 + v * 700, () => -3, 0.42, open), 16, 16), { uv: [0, 0.17, 1, 1] });
+    const g = []; for (let j = 0; j <= 5; j++) { const y = 196 + j * 30.8, row = []; for (let i = 0; i <= 6; i++) { const x = 592 + i * 200 / 6, h = refHead(x, 215), a = r.head(h[0], h[1], -3); row.push([a[0] + hangX(x, y) - hangX(x, 215), a[1] + hangY(y) - hangY(215)]); } g.push(row); } L.mesh('dPanel', g); // crimson lining beside the neck
+    hair(r, 14, 24, 0, 24);                                        // what falls behind the shoulders
+    L.mesh('hairB', hairNet(r).slice(9, 14).map((q) => [q[17], q[18], q[19], mid(q[19], q[20], 0.3)]), { uv: [0.52, 0.2, 0.61, 0.33] }); // dark hair right behind the ear
   }
-  const frontZ = (r) => (x, y) => r.faceZ(x, y) + 3;
-  const HCUT = 12, HSIDE = 17; // row and column of the front hair sheet where it passes behind the shoulder
-  function frontGrid(r) { return r.fg || (r.fg = L.refine(sheet(r, r.mem.front, 13, 10, 4, (u) => 518.5 + u * 285.5, (v) => 8 + v * 384, frontZ(r), 0.45, (u) => (u - 0.52) * 1.1), 20, 24)); }
-  function frontHair(r, name, o, dx, dy) { // everything except the part that hangs behind the shoulder
-    const F = dy ? frontGrid(r).map((row) => row.map((p) => [p[0] + dx, p[1] + dy])) : frontGrid(r); L.mesh(name, F.slice(0, HCUT + 1), { ...o, uv: [0, 0, 1, HCUT / 20] }); L.mesh(name, F.slice(HCUT).map((q) => q.slice(0, HSIDE + 1)), { ...o, uv: [0, HCUT / 20, HSIDE / 24, 1] });
+  // front hair with fringe, side strands and the long lock: rows and columns of a 40 x 24 net over design pixels 484..844, 4..600
+  const SHELL = 1.16, HROWS = 20, onHead9 = (u) => (u > 0.31 && u < 0.72 ? 9 : 7);
+  const hairNet = (r) => r.hg || (r.hg = L.refine(sheet(r, r.mem.front, HROWS, onHead9, (u) => 484 + u * 360, (v) => 4 + v * 596, (x, y) => r.shellZ(x, y, SHELL) + 0.5, 0.45, (u) => (u - 0.52) * 1.1), 40, 24));
+  function hair(r, r0, r1, a, b) {
+    const G = hairNet(r); L.mesh('dHair', G.slice(r0, r1 + 1).map((q) => q.slice(a, b + 1)), { uv: [a / 24, r0 / 40, b / 24, r1 / 40] });
   }
-  function drawLocks(r) { // long locks in front of her shoulders
-    const m = r.mem, hang = (x, y, pts) => { const h = refHead(x, y), a = r.head(h[0], h[1], -5); return [a, ...pts.map(([px, py]) => [a[0] + (px - x) * U, a[1] + (py - y) * U])]; };
-    L.strip('lock2', swing(m.lock[1], fan(r, hang(578, 250, [[572, 330], [562, 410], [552, 480], [545, 540]]), -0.75), r.S), 9.4, { flip: true });
-    L.strip('lockC', swing(m.lock[0], fan(r, hang(566, 246, [[562, 335], [555, 425], [548, 510], [543, 592]]), -0.6), r.S), 12, {});
-  }
+  function drawHair(r) { hair(r, 0, 20, 0, 24); hair(r, 20, 22, 5, 12); hair(r, 22, 24, 3, 12); hair(r, 24, 40, 0, 12); } // below the chin only the lock hangs in front of her shoulder
   function drawMess(r) { const k = r.prop.mess || 0; if (k < 0.01) return; [[2, 17, 7, 3.4], [-3, 12, 5, 2.6], [7, 14, 2.5, 2.4]].forEach(([x, ex, h, w]) => { const p = [[x, -28], [x + ex * 0.15, -31 - h * k], [x + ex * 0.65, -32 - h * 1.1 * k], [x + ex, -30 - h * 0.35 * k]].map(([a, b]) => r.head(a, b, 6)); L.strip('lock2', p, w * k, { alpha: min(1, k * 2) }); }); }
 
   // ---------------------------------------------------------------- legs: foot, shin, thigh; each piece ends round under the next one, so a bent knee or ankle has no gap
@@ -379,7 +382,7 @@
   // ---------------------------------------------------------------- torso, and the round shoulders that turn with the upper arms
   const TY = [0, 60, 125, 200, 288, 368, 434], TB = [Y(334), Y(381), Y(432), Y(496), Y(560), Y(599), Y(651)], TW = [0.1816, 0.1816, 0.17, 0.164, 0.15, 0.1524, 0.1524], TX = (lx, ly) => (lx - 233.5) * at(TY, TW, ly) + 0.4;
   function drawTorso(r) {
-    const by = r.q.bodyYaw, br = r.breath, wide = 1 + 0.26 * sin(by) ** 2, up = (y) => y - br * 0.9 * clamp((-y - 318) / 30, 0, 1), g = [];
+    const by = r.bodyYaw, br = r.breath, wide = 1 + 0.26 * sin(by) ** 2, up = (y) => y - br * 0.9 * clamp((-y - 318) / 30, 0, 1), g = [];
     for (let j = 0; j <= 16; j++) { const ly = j / 16 * 434, y = at(TY, TB, ly), row = []; for (let i = 0; i <= 16; i++) { const x = TX(i / 16 * 467, ly), u = clamp(x / 36, -1, 1); row.push(r.at(x * wide, up(y), lerp(3, 15, ease((y + 366) / 40)) * sqrt(1 - u * u * 0.97))); } g.push(row); }
     L.mesh('torsoB', g, { uv: [0, 0, 1, 434 / 517] });
     for (const S of ['L', 'R']) {
@@ -387,11 +390,11 @@
       L.mesh('shoulderC', [20, 60, 125, 180].map((ly) => { const dy = at(TY, TB, ly) + 357, row = [392, 432, 472].map((lx) => { const dx = ((TX(lx, ly) - 36) * s + (s < 0 ? 0.8 : 0)) * k; return [o[0] + dx * c - dy * e, o[1] + dx * e + dy * c]; }); return s < 0 ? row.reverse() : row; }), { flip: s < 0 });
     }
   }
-  function drawNeck(r) { // top follows the head, base lies on the collar bones
-    const g = [], wide = 1 + 0.1 * sin(r.q.bodyYaw) ** 2, hx = r.neck[0], hy = r.neck[1], b0 = r.at(1.6, D.neckY, 0), sx = hx - b0[0], sy = hy - b0[1];
-    for (let j = 0; j <= 9; j++) { const v = j / 9, y = Y(193.6 + v * 162.4), k = 1 - ease((v - 0.346) / 0.504), row = []; for (let i = 0; i <= 8; i++) { const u = i / 8 * 2 - 1, p = r.at((X(687.7) + u * 60.4 * U) * wide, y - r.breath * 0.6 * (1 - k), lerp(6, 9, v) * sqrt(1 - u * u * 0.96)); row.push([p[0] + sx * k, p[1] + sy * k]); } g.push(row); }
-    L.mesh('neckC', g);
-    const p = r.at(X(688), Y(308.5), 11), q = swing(r.mem.gem, [p, [p[0], p[1] + 4.4], [p[0], p[1] + 8.8]], r.S, 0.6, 0.95); L.strip('gem', q, 3.04, { rows: 6 });
+  function drawNeck(r) { // neck, choker and pendant of the design in the scale of the head; the top goes with the neck joint, the base fades into the skin of the shoulders
+    const g = [], wide = 1 + 0.1 * sin(r.bodyYaw) ** 2, b0 = r.at(1.6, D.neckY, 0), sx = r.neck[0] - b0[0], sy = r.neck[1] - b0[1], on = (x, y, z) => r.at(X(CX + (x - CX) * HEAD) * wide, Y(CY + (y - CY) * HEAD), z);
+    for (let j = 0; j <= 9; j++) { const y = 226 + 124 * j / 9, k = 1 - ease((y - 285) / 42), row = []; for (let i = 0; i <= 10; i++) { const x = 580 + 21.2 * i, p = on(x, y, 7 * sqrt(max(0.05, 1 - ((x - CX) / 62) ** 2))); row.push([p[0] + sx * k, p[1] + sy * k - r.breath * 0.5 * (1 - k)]); } g.push(row); }
+    L.mesh('dNeck', g);
+    const p = on(688.6, 310, 11), n = 39 * U * HEAD; L.strip('dGem', swing(r.mem.gem, [p, [p[0], p[1] + n / 2], [p[0], p[1] + n]], r.S, 0.6, 0.95), 15 * U * HEAD, { rows: 6, flip: true });
   }
 
   // ---------------------------------------------------------------- arms: bell sleeve over a bare forearm. The wide side of the bell hangs towards the floor whatever the arm does
@@ -428,25 +431,49 @@
     if (a < 0.004) return; if (a > 0.996) return drawArm(r, S); L.flush(ctx); ctx.save(); ctx.globalAlpha *= a; drawArm(r, S); L.flush(ctx); ctx.restore();
   }
 
-  // ---------------------------------------------------------------- face (all positions measured on the portrait, in ref pixels from the point between the eyes)
-  const f = (v) => v * U, FACE = { y: EY + f(-112), w: f(208), h: f(211) };
-  function mouth(r) {
-    const q = r.q, m = clamp(q.mouth, 0, 1), y = EY + f(57), op = ease((m - 0.05) / 0.16), sad = ease(-q.form * 3 + 0.1), F = (n, x, yy, ww, o) => L.onFace(r, n, x, yy, ww, o);
-    if (op < 1) { F('mouthPortrait', 0, y, f(52) * (0.97 + clamp(q.form, 0, 1) * 0.06), { h: f(24), alpha: (1 - op) * (1 - sad) }); F('mouthSad', 0.1, y, f(33), { alpha: (1 - op) * sad }); }
-    if (op > 0) { const k = 0.35 + 0.65 * m, w1 = f(36), w2 = f(16), h = w1 * 166 / 323, h2 = w2 * 147 / 103; F('mouthOpen', 0.1, y + h * k / 2 - h * 0.22, w1 * (0.9 + 0.1 * m), { h, sy: k, alpha: op * (1 - sad) }); F('mouthO', 0.1, y + h2 * k / 2 - h2 * 0.25, w2, { h: h2, sy: k, alpha: op * sad }); }
+  // ---------------------------------------------------------------- face: skin, eyes, brows and mouth of the design, all on the same face surface
+  // a layer cut from the design: box in design pixels; move(x, y) shifts its points there. Beside the cheeks the surface stays nearly level, so the ears turn with the cheeks and do not spread
+  const faceAt = (r, h) => r.head(h[0], h[1], r.faceZ(clamp(h[0], -15, 15), h[1]) - 0.4 * max(0, abs(h[0]) - 15));
+  function lay(r, name, b, nx, ny, o, move) {
+    const g = []; for (let j = 0; j <= ny; j++) { const row = []; for (let i = 0; i <= nx; i++) { let q = [lerp(b[0], b[2], i / nx), lerp(b[1], b[3], j / ny)]; if (move) q = move(q[0], q[1]); const p = faceAt(r, refHead(q[0], q[1])); row.push([p[0], p[1]]); } g.push(row); }
+    L.mesh(name, g, o || {});
   }
-  const EYE = 1.03; // eyes a touch larger than on the portrait, for the size of a desktop
-  function drawFace(r) {
-    L.headPatch(r, 'face', FACE, { mask: M.head });
-    frontHair(r, 'hairShade', { masked: M.head }, 0.6, 1.5);
-    for (const s of [-1, 1]) L.paintedEye(r, s, { x: f(42.5), y: EY + f(-6), w: f(68) * EYE, h: f(31.6) * EYE, mirror: true, irisW: f(24.4) * EYE, irisAspect: 1.04, irisY: f(-2), lookX: f(6), lookY: f(2.4), maxOpen: 0.98, closedW: f(52) * EYE, closedY: EY + f(0.5), happyW: f(48) * EYE, happyY: EY + f(-3.5), parts: { white: 'eyeWhiteC', lash: 'eyeLashC', iris: 'irisC' } });
-    L.onFace(r, 'irisC', f(58), EY + f(13), f(2.8), { h: f(2.8), n: 2, tint: [0.2, 0.1, 0.12] }); // beauty mark
-    mouth(r);
+  // lids of the design: upper and lower edge of the opening; line / laugh = place, width and angle of the painted closed and smiling eye
+  const EYES = {
+    L: { id: 2, box: [598, 166, 660, 200], iris: [618, 168.5, 646, 196.5], lid: [586, 166, 620, 192], tip: [610, 158, 644, 182], x: [610.6, 614, 618.5, 621, 625, 630, 636, 641, 644, 646.8, 649.6], up: [184.6, 182.2, 180, 178.6, 177.2, 176.4, 176.7, 178.2, 180, 181.6, 183.6], low: [184.6, 187.8, 190.6, 191.6, 191.8, 190.7, 189.3, 187.7, 186.6, 185.5, 183.6], line: [628.4, 189.4, 47, 0.1], laugh: [629, 184.4, 45, 0.08] },
+    R: { id: 3, box: [686, 145, 752, 181], iris: [697.8, 152.6, 725.8, 180.6], lid: [728, 145, 754, 171], tip: [726, 146, 742, 168], x: [691, 695, 699, 703, 707, 711, 716, 720, 724, 728, 732.6], up: [174, 170, 166.6, 163, 161, 160.1, 159.9, 160, 160.3, 161, 162.2], low: [174, 175.4, 175.4, 175, 174.8, 174.8, 174.8, 174.3, 173, 170.4, 162.2], line: [712.6, 173.2, 47, -0.1], laugh: [711.6, 168, 45, -0.08] },
+  };
+  function drawEye(r, S) {
+    const q = r.q, E = EYES[S], sm = clamp(q.smileEye, 0, 1), open = clamp(S === 'L' ? q.eyeL : q.eyeR, 0, 1.12) * (1 - ease(sm * 1.15)), shut = clamp(1 - open + clamp(q.lookY, -1, 1) * 0.07 * min(1, open), -0.14, 1), vis = ease((open - 0.1) / 0.2);
+    if (vis > 0) {
+      // the upper lid slides down to the lower one with its line and lashes; the white is squeezed between them
+      const move = (x, y) => { const u = at(E.x, E.up, x), l = at(E.x, E.low, x), d = (l - u) * 0.94 * shut; return [x, y + d * clamp((l - y) / max(0.6, l - u), 0, 1)]; };
+      const gx = clamp(q.lookX, -1.2, 1.2) * 5.2, gy = clamp(q.lookY, -1.2, 1.2) * 2.2, mx = (E.iris[0] + E.iris[2]) / 2, my = (E.iris[1] + E.iris[3]) / 2, z = 1 - 0.13 * clamp(q.wide, 0, 1), dx = gx * c0 - gy * s0, dy = gx * s0 + gy * c0; // looks along the tilted eye line
+      lay(r, 'dWhite' + S, E.box, 14, 11, { mask: E.id, alpha: vis }, move);
+      lay(r, 'dIris' + S, E.iris, 3, 3, { masked: E.id, alpha: vis }, (x, y) => [mx + (x - mx) * z + dx, my + (y - my) * z + dy]);
+      lay(r, 'dLash' + S, E.box, 14, 11, { alpha: vis }, move);
+    }
+    const hp = ease((sm - 0.35) / 0.4), a = min(1, (1 - vis) * 1.6); if (a <= 0) return;
+    for (const [n, k, [x, y, w, t]] of [['eyeClosed', 1 - hp, E.line], ['eyeHappy', hp, E.laugh]]) if (k > 0) { const h = refHead(x, y); L.onFace(r, n, h[0], h[1], w * U, { a: t, flip: S === 'R', alpha: a * k }); }
   }
-  const drawBrows = (r) => { const q = r.q; for (const s of [-1, 1]) L.onFace(r, 'browC', s * (f(42) - q.browForm * 0.7), EY + f(-27.6) - q.brow * 1.8 - (s > 0 ? (r.prop.browR || 0) * 1 : 0), f(54.5), { h: f(14.6), a: s * (0.05 - q.browForm * 0.26), flip: s < 0 }); };
-  function drawEarrings(r, behind) { // hang from the painted ear lobes; drawn once behind the face and once in front of the hair, the second one goes when that ear turns away
-    const e = r.ears || (r.ears = [-1, 1].map((s, i) => { const x = s * f(70), y = EY + f(37), z = r.faceZ(x, y), a = r.head(x, y, z); return swing(r.mem.ear[i], [a, [a[0], a[1] + 6.7], [a[0], a[1] + 13.4]], r.S); }));
-    [-1, 1].forEach((s, i) => L.strip('earring', e[i], 1.62, { rows: 8, alpha: behind ? 1 : ease((0.26 - r.headYaw * s) / 0.16) }));
+  // over the hair, as in the design: the outer lashes, which go when the eye shuts (the strands that end under them then show their tips), and the brows
+  function drawLids(r) {
+    for (const S of ['L', 'R']) { const q = r.q, open = clamp(S === 'L' ? q.eyeL : q.eyeR, 0, 1) * (1 - ease(clamp(q.smileEye, 0, 1) * 1.15)); a = ease((open - 0.35) / 0.4); if (a > 0) lay(r, 'dLid' + S, EYES[S].lid, 3, 3, { alpha: a }); const [x0, y0, x1, y1] = EYES[S].tip; if (a < 1) L.mesh('dTip' + S, [0, 1, 2, 3].map((j) => [0, 1, 2, 3].map((i) => { const h = refHead(lerp(x0, x1, i / 3), lerp(y0, y1, j / 3)), p = r.head(h[0] * wideX(r, h[0]), h[1], r.shellZ(h[0], h[1], SHELL) + 0.5); return [p[0], p[1]]; })), { alpha: 1 - a }); }
+  }
+  function drawBrows(r) {
+    const q = r.q; for (const [S, s, b, x, y] of [['L', -1, [586, 151, 654, 165], 632, 157], ['R', 1, [678, 133, 750, 156], 714, 141]]) {
+      const an = -s * q.browForm * 0.26, up = -(q.brow * 1.8 + (s > 0 ? r.prop.browR || 0 : 0)) / U / HEAD, inn = -s * q.browForm * 0.7 / U / HEAD, c = cos(an), e = sin(an), dx = inn * c0 - up * s0, dy = inn * s0 + up * c0;
+      lay(r, 'dBrow' + S, b, 8, 2, {}, (px, py) => [x + (px - x) * c - (py - y) * e + dx, y + (px - x) * e + (py - y) * c + dy]);
+    }
+  }
+  function drawMouth(r) { // the closed mouth is the design's; the other shapes lie at the same place
+    const q = r.q, f = (v) => v * U, m = clamp(q.mouth, 0, 1), op = ease((m - 0.05) / 0.16), sad = ease(-q.form * 3 + 0.1), [x, y] = refHead(680.6, 234), F = (n, yy, w, o) => L.onFace(r, n, x, yy, w, o);
+    if (op < 1) { const k = 1 + 0.12 * clamp(q.form - 0.75, 0, 0.25), a = (1 - op) * (1 - sad); if (a > 0) lay(r, 'dMouth', [656, 222, 706, 252], 5, 3, { alpha: a }, (px, py) => [680.6 + (px - 680.6) * k, 234 + (py - 234) * k]); F('mouthSad', y + f(1), f(33), { alpha: (1 - op) * sad }); }
+    if (op > 0) { const k = 0.35 + 0.65 * m, w1 = f(37), w2 = f(16), h = w1 * 166 / 323, h2 = w2 * 147 / 103; F('mouthOpen', y + h * k / 2 - h * 0.2, w1 * (0.9 + 0.1 * m), { h, sy: k, alpha: op * (1 - sad) }); F('mouthO', y + h2 * k / 2 - h2 * 0.2, w2, { h: h2, sy: k, alpha: op * sad }); }
+  }
+  function drawFace(r) { lay(r, 'dFace', [594, 60, 770, 278], 14, 16); drawMouth(r); drawEye(r, 'L'); drawEye(r, 'R'); }
+  function drawJewels(r) { // earrings hang from the ear lobes
+    [['L', 612.5, 222, 62], ['R', 749, 201, 64]].forEach(([S, x, y, l], i) => { const a = faceAt(r, refHead(x, y)), n = l * U * HEAD; L.strip('dJewel' + S, swing(r.mem.ear[i], [a, [a[0], a[1] + n / 2], [a[0], a[1] + n]], r.S), 9.5 * U * HEAD, { rows: 8, flip: true }); });
   }
 
   // ---------------------------------------------------------------- stage props and small effects
@@ -459,7 +486,8 @@
   function drawDizzy(ctx, r) { const k = r.prop.dizzy || 0; if (k < 0.01) return; L.flush(ctx); ctx.save(); ctx.globalAlpha = min(1, k); for (let i = 0; i < 4; i++) { const a = r.t * 4 + i * PI / 2, p = r.head(cos(a) * 29, -40 + sin(a) * 7, 0), z = 3.6 + sin(a); ctx.beginPath(); for (let j = 0; j < 8; j++) { const u = j * PI / 4, q = j % 2 ? z * 0.4 : z * 1.5; ctx.lineTo(p[0] + cos(u) * q, p[1] + sin(u) * q); } ctx.closePath(); L.ink(ctx, '#f3cf6e', '#8a5a20', 0.8); } ctx.restore(); }
 
   function draw(ctx, r) {
-    refit(r, r.prop); const { arms, legs } = r, front = {}, top = {}, both = ['L', 'R']; // front / top: how far an arm lies in front of the body / of face and hair
+    if (r.I.still) r.prop = { hipX: -3.7, hipT: 0.6, bL: -0.41, bR: 0.41, ...r.prop }; refit(r, r.prop); // the bare rest pose stands as in the design too
+    const { arms, legs } = r, front = {}, top = {}, both = ['L', 'R']; // front / top: how far an arm lies in front of the body / of face and hair
     for (const S of both) { front[S] = ease((arms[S].z + 15) / 12) * (1 - ease((sin(r.q.bodyYaw) * arms[S].s - 0.12) / 0.3)); /* the arm on the far side of a turned body stays behind it */ top[S] = front[S] * max(clamp((r.prop['up' + S] || 0) * 1.6, 0, 1), ease((r.neck[1] + 61 - arms[S].wrist[1]) / 9)); }
     flyStep(r); drawBackHair(r);
     for (const S of both) if (front[S] < 0.996) { const k = 1 - 0.12 * clamp(-arms[S].z / 40, 0, 1); drawArm(r, S, [k, k, k]); }
@@ -467,10 +495,12 @@
     for (const p of legs.L.kneel + legs.R.kneel > 0.04 ? [1, 2] : [3]) for (const S of ['L', 'R'].sort((a, b) => legs[a].z - legs[b].z)) drawLeg(r, S, p); // on her knees both lower legs lie behind the thighs
     drawSkirt(r); drawTorso(r); drawNeck(r);
     for (const S of both) if (top[S] < 0.996) fadeArm(ctx, r, S, front[S]);
-    drawEarrings(r, true); drawFace(r); drawLocks(r); frontHair(r, 'hairFront', {}); drawEarrings(r); drawBrows(r); drawMess(r); drawMic(r);
+    drawFace(r); drawHair(r); drawLids(r); drawBrows(r); drawJewels(r); drawMess(r); drawMic(r);
     for (const S of both) fadeArm(ctx, r, S, top[S]);
     drawNotes(r); drawDizzy(ctx, r);
     return { special: r.head(-22, -14, 0) };
   }
-  L.register('reika', { dims: D, height: 446, init, pose, motions, draw });
+  // rest pose: the stance and the tilted head of the design
+  const rest = { roll: ROLL0, La: 0.16, Lf: 0.03, Lea: 0.52, Lef: 0.17, Ra: 0.16, Rf: 0.03, Rea: 0.52, Ref: 0.17, LLa: 0.005, RLf: 0.04, RLk: 0.08, RLa: 0.25 };
+  L.register('reika', { dims: D, rest, height: 446, init, pose, motions, draw });
 })();

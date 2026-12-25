@@ -31,8 +31,8 @@
     if (op < 1) { onFace(rig, 'mouthSmile', x, o.y, o.closedW * (1 + clamp(q.form, 0, 1) * 0.12), { alpha: (1 - op) * (1 - sad) }); onFace(rig, 'mouthSad', x, o.y, o.sadW || o.closedW * 0.85, { alpha: (1 - op) * sad }); }
     if (op > 0) { const k = 0.35 + 0.65 * m, h = (o.openW * t[1]) / t[0], w2 = o.oW || o.openW * 0.6, h2 = (w2 * t2[1]) / t2[0]; onFace(rig, 'mouthOpen', x, o.y + (h * k) / 2 - h * 0.18, o.openW * (0.88 + 0.12 * m), { h, sy: k, alpha: op * (1 - sad) }); onFace(rig, 'mouthO', x, o.y + (h2 * k) / 2 - h2 * 0.2, w2, { h: h2, sy: k, alpha: op * sad }); }
   }
-  // Head-sized picture (head, front hair) wrapped round the skull. r: { x, y (top), w, h, lift (stands off the skull), curve (0 flat .. 1 round) }
-  function headPatch(rig, name, r, o) { const t = L.texSize(name); if (!t) return; const w = r.w, h = r.h || (w * t[1]) / t[0]; L.patch(name, rig.head, { cols: 14, rows: 12, ...r, h, z: (u, v) => { const x = (r.x || 0) + (u * w) / 2, y = r.y + ((v + 1) / 2) * h; return rig.faceZ(x, y) * (r.curve === undefined ? 1 : r.curve) + (r.lift || 0); } }, o); }
+  // Head-sized picture (head, front hair) wrapped round the skull. r: { x, y (top), w, h, lift (stands off the skull), curve (0 flat .. 1 round), shell (>1 for hair wider than the face: about hair width / face width) }
+  function headPatch(rig, name, r, o) { const t = L.texSize(name); if (!t) return; const w = r.w, h = r.h || (w * t[1]) / t[0]; L.patch(name, rig.head, { cols: 14, rows: 12, ...r, h, z: (u, v) => { const x = (r.x || 0) + (u * w) / 2, y = r.y + ((v + 1) / 2) * h; return (r.shell ? rig.shellZ(x, y, r.shell) : rig.faceZ(x, y)) * (r.curve === undefined ? 1 : r.curve) + (r.lift || 0); } }, o); }
   // Hand pictures: wrist at the top edge, fingers down, drawn for the arm on the right (o.mirror: this picture was drawn for the left arm).
   // names: { relax: 'hand', open: 'handOpen', ... }; a shape change blends quickly between pictures.
   const HAND = { relax: 'hand', open: 'handOpen', fist: 'handFist', point: 'handPoint', peace: 'handPeace', hold: 'handHold' };

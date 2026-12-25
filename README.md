@@ -74,10 +74,12 @@ Pick the character from the right-click menu under **Character**.
 
 ## Test
 
-`npm test` runs a self-test that exercises every animation, checks frame rate and that
-no transition jumps, and saves screenshots to `test-out/`. How the painted characters are
-built: [renderer/live/README.md](renderer/live/README.md). Each character keeps its design picture in
-`characters/<name>/source/`. A file named `.wip` in a character folder hides it from the menu.
+`npm test` runs a self-test that exercises every animation, checks frame rate, that the
+head follows the pointer to both sides and that no transition jumps, and saves screenshots
+to `test-out/`. How the painted characters are built:
+[renderer/live/README.md](renderer/live/README.md). Each character keeps its design picture in
+`characters/<name>/source/`, and `python tools/check_face.py <name>` compares her face in the
+app with that picture. A file named `.wip` in a character folder hides it from the menu.
 
 ## Bone-animated characters (2D skeleton)
 

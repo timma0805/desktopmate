@@ -29,7 +29,7 @@
   let st = 'fall', stT = 0, facing = 1, walkTarget = 0, firstLanding = true;
   let lastInteract = now(), nextAct = now() + rand(5, 9);
   let nextBlink = now() + rand(1.5, 4), blinkT = -1;
-  let cursor = { x: W / 2, y: 0 }, cursorMovedAt = 0;
+  let cursor = { x: W / 2, y: 0 }, cursorMovedAt = 0, cursorHeld = false; // held: the self-test plays the pointer
   let dragAng = 0, dragAngVel = 0, dragVx = 0, lastScreenX = 0, lastMoveT = 0;
   let spellBurst = false, starPos = null, zTimer = 0;
   let talking = false, talkLevel = 0, talkUntil = 0;
@@ -358,7 +358,7 @@
       moved.x = (pos.x - px0) / scale; moved.y = (pos.y - py0) / scale; // carried by the mouse the window moves outside this loop
       if (st === 'drag') { moved.x = dragVx * dt / scale; moved.y = 0; }
       const age = t - cursorMovedAt, on = age < 5 && !['sleep', 'walk'].includes(st), hd = actor && actor.anchors ? actor.anchors.head : [0, -390];
-      if (actor) actor.update(dt, { st, stT, support: !!support, high: fallHigh, look: on, lookX: clamp((cursor.x - (W / 2 + hd[0]) * scale) / (300 * scale), -1, 1), lookY: clamp((cursor.y - (FEET + hd[1]) * scale) / (300 * scale), -1, 1), talk: talkLevel, facing, walkPhase: p.walkPhase, blink: blinkT >= 0 ? 1 : 0, dragAng, dx: moved.x, dy: moved.y });
+      if (actor) actor.update(dt, { st, stT, support: !!support, high: fallHigh, look: on, lookX: Math.tanh((cursor.x - (W / 2 + hd[0]) * scale) / (460 * scale)), lookY: Math.tanh((cursor.y - (FEET + hd[1]) * scale) / (460 * scale)), talk: talkLevel, facing, walkPhase: p.walkPhase, blink: blinkT >= 0 ? 1 : 0, dragAng, dx: moved.x, dy: moved.y });
     }
     // pose targets
     const tg = { bodyRot: 0, headRot: Math.sin(t * 0.9) * 0.025, armL: 0.45, armR: 0.15, crouch: 0, dangle: 0, staffRot: 0.04, glow: 0.35, hatDroop: 0 };
@@ -518,7 +518,7 @@
   window.addEventListener('contextmenu', (e) => { e.preventDefault(); if (hit(e.clientX, e.clientY)) { interact(); mate.contextMenu(); } });
 
   // ---------- messages from the main process ----------
-  mate.on('cursor', (c) => { if (Math.abs(c.x - cursor.x) + Math.abs(c.y - cursor.y) > 2) cursorMovedAt = now(); cursor = c; });
+  mate.on('cursor', (c) => { if (cursorHeld) return; if (Math.abs(c.x - cursor.x) + Math.abs(c.y - cursor.y) > 2) cursorMovedAt = now(); cursor = c; });
   mate.on('platforms', setPlatforms);
   mate.on('env', (e) => { env = e; pos.x = e.x; pos.y = e.y; sentX = sentY = null; });
   mate.on('settings', (s) => { const old = settings; settings = s; if (s.scale !== old.scale) resize(); if (!s.voice) stopVoice(); });
@@ -673,6 +673,9 @@
         requestAnimationFrame(watch); })();
       const quiet = async () => { hush(); setState('idle'); actor.stop(); nextAct = now() + 999; lastInteract = now(); await wait(0.9); };
       await quiet(); await S('02-idle');
+      const look = async (dx, dy) => { const a = []; for (let i = 0; i < 45; i++) { cursor = { x: (W / 2 + dx) * scale, y: (FEET - 390 + dy) * scale }; cursorMovedAt = now(); await wait(0.03); if (i > 25) a.push(actor.anchors.rig.headYaw); } return a.reduce((m, v) => m + v, 0) / a.length; };
+      cursorHeld = true; const yl = await look(-1200, 0); await S('02-lookleft'); const yr = await look(1200, 0); await S('02-lookright'); cursorHeld = false;
+      check('head follows the pointer to both sides', yl < -0.18 && yr > 0.18 && Math.abs(yl + yr) < 0.2, { left: yl, right: yr });
       check('hit test: body is solid, corner is not', hit((W / 2) * scale, (FEET - 280) * scale) && !hit(5, 5));
       click(); await wait(0.6); check('click reaction', st === 'act' && !!actor.motion, actor.motion && actor.motion.name); await S('03-click');
       hush(); let peak = 0; talking = true; talkUntil = now() + 1; for (let i = 0; i < 20; i++) { peak = Math.max(peak, actor.q.mouth); await wait(0.04); } check('mouth moves with speech', peak > 0.3, peak);
@@ -687,7 +690,7 @@
       await quiet(); const fx = feetX(), py = floorY() + FEET * scale - 230; setPlatforms([{ id: 21, wx: fx - 220, x1: fx - 220, x2: fx + 220, y: py }]); pos.y = floorY() - 330; sendPos(); setState('fall'); await wait(2.6);
       hush(); check('sits on a window', !!support && actor.q.sit > 0.9, { sit: actor.q.sit }); await S('12-sit'); perform('sit1'); await wait(1.4); await S('13-sit1'); await quiet(); nap(); await wait(2.6); await S('14-sit-sleep'); setPlatforms([]); await wait(2.2);
       await quiet(); const e1 = await mate.test.env(); check('window follows position', Math.abs(e1.y - Math.round(pos.y)) <= 1);
-      watching = false; const fps = frames / (now() - t0);
+      watching = false; const fps = frames / (now() - t0); check('pose values stay valid', !actor.bad, actor.bad);
       check('runs smoothly', fps > 40, { fps: Math.round(fps), slowFrames: slow, frames }); check('no sudden jumps between animations', worst.px < 9, worst);
     }
     stopVoice();

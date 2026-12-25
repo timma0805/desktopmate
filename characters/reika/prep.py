@@ -1,12 +1,12 @@
 # Builds Reika's derived layers from her painted layers and from her reference picture (flat colours, clean edges, nothing painted by hand).
-#   python -I characters/reika/prep.py <reika_base.png>      run from the desktop-mate folder; writes into characters/reika/parts
-import sys
+#   python -I characters/reika/prep.py        body, clothes, hands and long hair; writes into characters/reika/parts. The head is made by source/prep_head.py
+from pathlib import Path
 import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
-P = 'characters/reika/parts/'
-REF = sys.argv[1]
+P = str(Path(__file__).resolve().parent / 'parts') + '/'
+REF = Path(__file__).resolve().parent / 'source' / 'design.png'
 
 
 def load(n): return np.array(Image.open(P + n + '.png').convert('RGBA')).astype(np.float32)
@@ -44,7 +44,7 @@ def skin(a, gain):
     o = a.copy(); o[..., :3] = np.minimum(a[..., :3] * (1 + (np.array(gain, np.float32) - 1) * w[..., None]), 255); return o
 
 
-BODY, NECK, HAND = (1.014, 1.038, 1.046), (1.014, 1.055, 1.082), (1.0, 1.02, 1.036)
+BODY, HAND = (1.014, 1.038, 1.046), (1.0, 1.02, 1.036)
 
 
 # ---------------------------------------------------------------- cut-outs from the reference picture (white background -> transparent), worked out at 3x size
@@ -94,30 +94,10 @@ t = (rx - W1[0]) * fa[0] + (ry - W1[1]) * fa[1]; over = np.minimum(t - 4.0, 0)  
 hand = remap(h, (rx - over * fa[0] - X0) * Z, (ry - over * fa[1] - Y0h) * Z)
 save('handRelax', bleed(hand)); print('hand length', L, 'anchor v', FT / H, 'forearm angle in picture', np.degrees(np.arctan2(fa[1], fa[0]) - np.arctan2(d[1], d[0])))
 
-# ---------------------------------------------------------------- head: same painting, row by row brought to the oval of the reference
-hd = skin(load('head'), BODY); K = 3.0; XR, YT, YB = 104, -112, 99               # output: K pixels per reference pixel, origin between the eyes
-SY, RY = [0, 230, 325, 451.5], [-110, -8, 37, 95.4]
-rowsL = [(218, 29.6), (230, 32), (240, 35), (250, 38), (260, 41), (280, 46.5), (300, 52.5), (310, 55.6), (320, 59.4), (330, 63), (340, 66.9), (347, 70)]; rowsR = [(218, 371), (230, 367.8), (240, 364.6), (250, 361.8), (260, 359), (280, 353.6), (300, 347.6), (310, 344.4), (320, 340.6), (330, 337), (340, 333.2), (347, 330.2)]
-al = hd[..., 3]; Lx = np.zeros(453); Rx = np.zeros(453)
-for y in range(453):
-    ii = np.where(al[y] > 120)[0]; Lx[y], Rx[y] = (ii[0], ii[-1] + 1) if len(ii) else (200, 200)
-
-for y in list(range(3, 219)) + list(range(347, 449)):               # edge position between the pixels
-    ii = np.where(al[y] > 120)[0]; a0, a1 = ii[0], ii[-1]; Lx[y] = a0 - al[y, a0 - 1] / 255 if a0 else 0; Rx[y] = a1 + 1 + (al[y, a1 + 1] / 255 if a1 < 399 else 0)
-for y in range(219, 347): Lx[y] = np.interp(y, *zip(*rowsL)); Rx[y] = np.interp(y, *zip(*rowsR))
-from scipy.ndimage import gaussian_filter1d
-for A in (Lx, Rx): t = A.copy(); A[6:446] = gaussian_filter1d(t, 3.0)[6:446]
-HY = [-110, -100, -80, -60, -40, -20, -5, 5, 15, 25, 35, 45, 55, 65, 75, 85, 91, 94, 95.4]; HW = [8, 34, 58, 69, 72.5, 73, 72, 71, 69.4, 66.2, 62.4, 57.4, 51, 43, 32, 18, 8.8, 4.4, 1.4]
+# ---------------------------------------------------------------- small helpers
 from scipy.interpolate import PchipInterpolator
-hw = PchipInterpolator(HY, HW); H, W = int((YB - YT) * K), int(2 * XR * K); yy, xx = np.mgrid[0:H, 0:W].astype(np.float32); X, V = (xx + 0.5) / K - XR, (yy + 0.5) / K + YT
-sy = np.interp(V, RY, SY); si = np.clip(sy, 0, 451.9); i0 = si.astype(int); fr = si - i0; l = Lx[i0] * (1 - fr) + Lx[i0 + 1] * fr; rr = Rx[i0] * (1 - fr) + Rx[i0 + 1] * fr
-T = np.maximum(hw(np.clip(V, -110, 95.4)), 0.5); c, s = (l + rr) / 2, (rr - l) / 2
-sx = np.where(np.abs(X) <= T, c + X / T * s, np.where(X < 0, l + (X + T) / 0.47, rr + (X - T) / 0.47)); bad = (V < -110) | (V > 95.9)
-face = remap(hd, sx - 0.5, sy - 0.5); face[bad, 3] = 0
-for cx_ in (-49, 49): w = np.exp(-(((X - cx_) / 15) ** 2 + ((V - 22) / 9.5) ** 2) ** 1.4)[..., None]; face[..., :3] *= 1 - w * np.array([0.0, 0.058, 0.062], np.float32)
-save('face', bleed(face))
 
-# ---------------------------------------------------------------- eyes: opening centred in the picture, clean edge on the white
+
 def ribbon(pts, wid, n=60):
     """tapered line through points as a polygon"""
     from scipy.interpolate import CubicSpline
@@ -130,42 +110,6 @@ def over(a, m, col):
     al = a[..., 3:] / 255; m = m[..., None]; o = m + al * (1 - m); a[..., :3] = np.where(o > 1e-3, (np.array(col, np.float32) * m + a[..., :3] * al * (1 - m)) / np.maximum(o, 1e-3), a[..., :3]); a[..., 3:] = o * 255; return a
 
 
-# The lid line is made stronger and gets a thin lower line, as on the portrait, so that the eyes still read at the size of a desktop.
-C = (769, 365); INK, WARM = (18, 12, 14), (104, 34, 36); lash = np.zeros((C[1], C[0], 4), np.float32); lash[:319, :656] = load('eyeLash')
-n, lab, st, _ = cv2.connectedComponentsWithStats((lash[..., 3] > 24).astype(np.uint8), connectivity=8); lash[..., 3] = np.where((st[lab, 4] > 900) & (lab > 0), lash[..., 3], 0); lash = bleed(lash); P2 = lambda q, b=0.7: poly(C[0], C[1], q, b)
-eye = np.zeros_like(lash); eye[..., :3] = (238, 172, 160)
-over(eye, P2([(60, 116), (130, 62), (220, 32), (330, 24), (300, 50), (200, 110), (160, 190), (196, 250), (262, 292), (196, 280), (132, 222), (86, 160)], 1.2), (238, 172, 160))                 # flat rose tone at the outer corner
-for x, y, dx, dy in ((112, 110, -34, -20), (150, 94, -32, -28), (196, 76, -28, -36), (246, 63, -20, -40), (300, 54, -13, -40), (356, 50, -4, -38)): over(eye, P2(ribbon([(x + 6, y + 10), (x + dx * 0.55, y + dy * 0.45), (x + dx, y + dy)], [8, 5, 0.6])), WARM if x < 200 else (60, 20, 24))
-top = [(40, 124), (90, 115), (130, 97), (170, 79), (210, 64), (260, 51), (310, 45), (360, 43), (410, 44), (460, 51), (510, 65), (555, 86), (590, 111), (606, 134)]; low = [(603, 200), (590, 184), (560, 162), (520, 141), (480, 130), (440, 124), (400, 121), (360, 122), (320, 126), (280, 133), (240, 143), (200, 156), (172, 172), (150, 160), (110, 138), (40, 130)]
-al = lash[..., 3:] / 255; o = al + eye[..., 3:] / 255 * (1 - al); eye[..., :3] = np.where(o > 1e-3, (lash[..., :3] * al + eye[..., :3] * eye[..., 3:] / 255 * (1 - al)) / np.maximum(o, 1e-3), eye[..., :3]); eye[..., 3:] = o * 255
-over(eye, P2(top + low), INK)
-over(eye, P2(ribbon([(190, 238), (214, 262), (262, 288), (330, 301), (410, 299), (500, 285), (566, 263), (598, 236)], [6, 5.4, 4.8, 4.4, 3.4, 2.6, 2.2, 1.6])), WARM); over(eye, P2(ribbon([(166, 190), (182, 226), (206, 254)], [9, 8, 4])), INK)
-save('eyeLashC', bleed(eye))
-# iris: shade of the lid down to the pupil, the highlight on the pupil as on the portrait
-ir = load('iris'); H, W = ir.shape[:2]; mir = ir[:, ::-1]; hm = poly(W, H, [(65 + 38 * np.cos(q), 78 + 42 * np.sin(q)) for q in np.linspace(0, 6.28, 40)], 1.0)[..., None]; ic = ir * (1 - hm) + mir * hm; ic[..., 3] = ir[..., 3]
-sh = poly(W, H, [(-10, -10), (300, -10), (300, 118), (250, 134), (200, 141), (145, 143), (90, 141), (40, 134), (-10, 118)], 1.0)[..., None]; ic[..., :3] = np.where(ic[..., :3].min(2, keepdims=True) > 200, ic[..., :3], ic[..., :3] * 0.94); tone = ic[..., :3] * np.array([0.72, 0.6, 0.62]); ic[..., :3] = ic[..., :3] * (1 - sh) + tone * sh
-hl = poly(W, H, [(154 + 25 * np.cos(q), 126 + 25 * np.sin(q)) for q in np.linspace(0, 6.28, 40)], 0.8)[..., None]; ic[..., :3] = ic[..., :3] * (1 - hl) + 255 * hl; yi, xi = np.mgrid[0:H, 0:W].astype(np.float32); rr = np.hypot((xi - W / 2 + 0.5) / (W / 2), (yi - H / 2 + 0.5) / (H / 2)); rk_ = np.clip((rr - 0.86) / 0.06, 0, 1) * np.clip((yi / H - 0.42) / 0.2, 0, 1) * (ic[..., :3].mean(2) < 90); rk_ = cv2.GaussianBlur(rk_.astype(np.float32), (0, 0), 1.2)[..., None]
-ic[..., :3] = ic[..., :3] * (1 - rk_) + np.array([112, 14, 30], np.float32) * rk_; save('irisC', bleed(ic))      # lower rim dark red instead of black
-wh = load('eyeWhite'); a = wh[..., 3].astype(np.uint8); a = cv2.medianBlur(a, 13); a = cv2.GaussianBlur(a, (0, 0), 1.2).astype(np.float32)
-lum = wh[..., :3].min(2); w = cv2.GaussianBlur(cv2.medianBlur(((lum > 236) & (wh[..., 3] > 200)).astype(np.uint8) * 255, 11), (0, 0), 0.9).astype(np.float32) / 255
-yy, xx = np.mgrid[0:319, 0:656]; w = np.maximum(w, (yy > 215) * 1.0); rgb = np.array([206, 200, 210.]) * (1 - w[..., None]) + 255 * w[..., None]
-o = np.zeros((C[1], C[0], 4), np.float32); o[:319, :656] = np.dstack([rgb, a]); o = bleed(o); o[..., 3] *= P2([(150, 60), (620, 60), (612, 190), (600, 234), (566, 261), (500, 283), (410, 297), (330, 299), (262, 286), (214, 260), (190, 236), (160, 180)]); save('eyeWhiteC', o)
-
-bw = load('brow'); a = np.zeros((149, 578, 4), np.float32); a[10:139, 10:568] = bw; f_ = cv2.GaussianBlur(cv2.dilate(a[..., 3], cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (10, 10))), (0, 0), 1.0); a[..., :3] = (30, 24, 27); cols = [x for x in range(578) if f_[:, x].max() > 100]; x0_, x1_ = cols[0], cols[-1]; inner = x0_ if (f_[:, x0_ + 30] > 100).sum() > (f_[:, x1_ - 30] > 100).sum() else x1_
-for x in cols:                                                      # a little stronger, and pointed at the inner end, as on the portrait
-    ys = np.where(f_[:, x] > 100)[0]; k_ = min(1, 0.12 + (abs(x - inner) / 95) ** 0.75); mid_, hf_ = (ys[0] + ys[-1]) / 2, (ys[-1] - ys[0]) / 2 * k_ + 0.5; f_[:, x] *= np.clip(hf_ - np.abs(np.arange(149) - mid_) + 1, 0, 1)
-a[..., 3] = cv2.GaussianBlur(f_, (0, 0), 0.8); save('browC', a)
-# --- the smile of the portrait: lips, corners and the line of teeth, cut out by their difference to the skin
-Q = 8; cxy, th = (671.5, 179.5), np.radians(9.55); yy, xx = np.mgrid[0:24 * Q, 0:52 * Q].astype(np.float32); u, v = (xx + 0.5) / Q - 26, (yy + 0.5) / Q + 45; px, py = cxy[0] + u * np.cos(th) + v * np.sin(th), cxy[1] - u * np.sin(th) + v * np.cos(th)
-im = cv2.remap(np.array(src0).astype(np.float32), px.astype(np.float32) - 0.0, py.astype(np.float32) - 0.0, cv2.INTER_CUBIC); base = np.array([250, 231, 220.]); df = np.abs(im - base); d = np.maximum((im[..., 0] - im[..., 1]) - 24, 0) * 1.6 + np.maximum(205 - im[..., 1], 0) * 0.8
-teeth = poly(52 * Q, 24 * Q, [((x + 26) * Q, (y - 45) * Q) for x, y in [(-13.5, 54.2), (-9, 53.4), (0, 53.6), (10, 53.4), (15, 53.8), (12, 57.4), (0, 58), (-10, 57.2)]], 1); a = np.maximum(np.clip((d - 14) / 26, 0, 1), teeth) * np.clip((65.0 - v) / 0.8, 0, 1); a = cv2.GaussianBlur(a.astype(np.float32), (0, 0), 1.0)
-save('mouthPortrait', bleed(np.dstack([np.clip(im, 0, 255), a * 255])))
-
-# ---------------------------------------------------------------- front hair without the red panels beside the neck (that hair hangs behind her)
-hf = load('hairF'); h_, w_ = hf.shape[:2]
-R1 = [(150.5, 355), (153, 385), (157, 405), (161, 420), (164.5, 432), (167.5, 443), (169.8, 453), (165, 447.5), (160, 439), (155.5, 432), (151.8, 429), (149.6, 436), (150.4, 458), (156.5, 487), (163.5, 509), (172.5, 525.5), (182.5, 538), (194, 545.5), (204, 547.6), (194, 549.4), (180, 544.6), (167, 535.5), (159.6, 528.5), (160.6, 545), (160.6, 562), (159.4, 580), (155.6, 605), (151.6, 625), (147.6, 641), (143, 655), (146, 700), (260, 700), (260, 355)]
-R2 = [(429.8, 366), (432.4, 378), (433, 392), (430.8, 420), (427.5, 450), (425, 475), (420.5, 497), (417.5, 518), (415.3, 545), (414.3, 570), (415.3, 590), (418, 610), (422.5, 628), (428, 640), (436, 652), (444, 662), (440, 700), (300, 700), (300, 366)]
-hf[..., 3] *= np.clip(1 - poly(w_, h_, R1) - poly(w_, h_, R2), 0, 1); save('hairFront', bleed(hf)); s_ = hf.copy(); s_[..., :3] = (240, 196, 180); save('hairShade', s_)
 # --- crimson inside of the long hair: the painted back hair in the lining colour
 hb = load('hairB'); lum = hb[..., :3].mean(2); red = np.clip((hb[..., 0] - hb[..., 1:3].max(2) - 22) / 20, 0, 1)[..., None]
 def ramp(a, b, c, d): return np.dstack([np.interp(lum, [8, 18, 30, 44, 100], [a[q], b[q], c[q], d[q], d[q] + 26]) for q in range(3)]).astype(np.float32)
@@ -196,15 +140,6 @@ slit = poly(sw_, sh_, [(452.6, 232), (448.6, 240), (445.4, 262), (441.6, 284), (
 cap = poly(sw_, sh_, [(448, 222.5), (464, 222.5), (459.6, 237), (456.4, 243), (453.2, 237)], 0.5)[..., None]; sk[..., :3] = sk[..., :3] * (1 - cap) + np.array([34, 30, 33.]) * cap; sk[..., 3] = np.maximum(sk[..., 3], cap[..., 0] * 255); save('skirtF', bleed(sk))
 B = np.zeros((200, 400, 4), np.float32); B[..., :3] = (150, 26, 42); B[..., 3] = 255; B[:70, :, :3] = (96, 16, 28); B[190:, :, :3] = (30, 10, 16); save('skirtBack', B)
 
-# ---------------------------------------------------------------- neck: the red gem hangs on its own little chain
-nk = skin(load('neck'), NECK); gm = poly(352, 288, [(176.5, 154), (171, 165), (142, 212), (176.5, 264), (210, 212), (182, 165)], 0.5); G = nk.copy(); G[..., 3] = gm * 255; save('gem', bleed(G[150:268, 136:216]))
-keep = nk.copy(); yy, xx = np.mgrid[0:288, 0:352]; wide = poly(352, 288, [(176.5, 150), (168, 164), (137, 212), (176.5, 270), (215, 212), (185, 164)], 1.0)[..., None]
-row = np.stack([nk[y, [118, 122, 126, 228, 232, 236], :3].mean(0) for y in range(288)]); row = gaussian_filter1d(row, 4, axis=0)[:, None, :]; below = np.clip((yy - 160) / 2, 0, 1)[..., None]
-keep[..., :3] = nk[..., :3] * (1 - wide * below) + row * wide * below; dark = (keep[..., :3].mean(2) < 172) & (keep[..., 0] > 150) & (keep[..., 0] - keep[..., 2] > 40) & (yy < 90); dark = (cv2.dilate(cv2.erode(dark.astype(np.uint8), np.ones((3, 5), np.uint8)), np.ones((5, 7), np.uint8)) > 0) & (keep[..., :3].mean(2) > 120); keep[dark, :3] = (238, 190, 174)     # one flat shade under the jaw
-UP = 180; t = np.zeros((288 + UP, 352, 4), np.float32); t[UP:] = keep; src_ = keep[6:7].copy()
-for y in range(UP + 8): t[y] = src_[0]
-save('neckC', bleed(t))
-
 # ---------------------------------------------------------------- bare skin of the other layers in the tone of the portrait
 for n, g_ in (('arm', BODY), ('hand', HAND), ('handOpen', HAND), ('handFist', HAND), ('handPoint', HAND), ('handHold', HAND)): save(n + 'C', bleed(skin(load(n), g_)))
 
@@ -217,12 +152,7 @@ side = [(428, 40), (427.5, 66), (424.5, 85), (420.5, 104), (416.5, 122), (413.5,
 right = poly(W, H, [(404, 44)] + edge[1:10] + side[::-1] + [(428, 44)], 0.4); body = tc.copy(); body[..., :3] = body[..., :3] * (1 - right[..., None]) + sk * right[..., None]        # skin under the arm instead of the crease
 out = poly(W, H, side + [(415.5, 141), (421, 153), (426.5, 170), (428, 184), (480, 184), (480, 40)], 0.5); cap = np.clip((62 - yy) / 14, 0, 1); body[..., 3] *= 1 - out * (1 - cap)
 over(body, poly(W, H, ribbon(side[1:], [0.3, 1.1, 1.3, 1.3, 1.2]), 0.4), LINE); fr = (yy > 137) & (yy < 184) & (xx > 395) & (body[..., :3].mean(2) > 88); body[fr, :3] = (22, 16, 18)
-m = np.where(yy < 138, xx < 90, (xx < 58) & (yy < 186)); body[m] = body[:, ::-1][m]; save('torsoB', bleed(body))
-
-# ---------------------------------------------------------------- long lock in front of the shoulder: black hair with a narrow crimson streak, as on the portrait
-lk = load('lock'); red = ((lk[..., 0] - lk[..., 1] > 58) & (lk[..., 3] > 60)).astype(np.uint8); red = cv2.morphologyEx(red, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)); keep_ = np.zeros(red.shape, np.float32)
-for y in range(red.shape[0]):
-    xs = np.where(red[y])[0]
-    if len(xs): a_, b_ = xs[0], xs[-1]; keep_[y, int(b_ - (b_ - a_) * 0.3):b_ + 2] = 1
-keep_ = cv2.GaussianBlur(keep_, (0, 0), 0.8); turn = cv2.GaussianBlur(cv2.dilate(red, np.ones((3, 3), np.uint8)).astype(np.float32), (0, 0), 0.8) * (1 - keep_)
-g_ = lk[..., 0:1] / 160; dark_ = np.array([50, 40, 43], np.float32) * np.clip(g_, 0.35, 1.25); lk[..., :3] = lk[..., :3] * (1 - turn[..., None]) + dark_ * turn[..., None]; save('lockC', bleed(lk))
+m = np.where(yy < 138, xx < 90, (xx < 58) & (yy < 186)); body[m] = body[:, ::-1][m]
+for x in range(96, 368):                                            # no line across the neck: there the neck of the design runs into the shoulders
+    y0 = int(np.argmax(body[:, x, 3] > 128)); k = min(1, (x - 95) / 8, (368 - x) / 8); n_ = 9; body[max(0, y0 - 1):y0 + n_, x, :3] = body[max(0, y0 - 1):y0 + n_, x, :3] * (1 - k) + sk * k
+save('torsoB', bleed(body))

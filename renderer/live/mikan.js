@@ -34,19 +34,24 @@
     mix(g, { [S + 'a']: a[0], [S + 'f']: a[1], [S + 'ea']: b[0], [S + 'ef']: b[1] }, ease(k * 2.5));
   }
   const DOWN = { L: { pole: [-0.5, 1, 0.1] }, R: { pole: [0.5, 1, 0.1] } }; // elbows low, forearms up: for hands at the face
+  // the same for long ways between face and hip: the hand passes across the chest, so the forearm never points straight at the viewer (its angle would flip there)
+  const PAST = { L: { ...DOWN.L, side: -26 }, R: { ...DOWN.R, side: -26 } };
   const onFace = (x, y, dz = 8) => (r) => r.face(x * 0.58, y * 0.69, dz); // design face: eyes at (22, 8), mouth y 34, chin y 50
   const onBody = (x, k, z) => (r) => flat(at(r, x, k, z));
   const onLap = (s) => (r) => { const p = r.legs[s < 0 ? 'L' : 'R']; return [lerp(p.hip[0], p.knee[0], 0.55) + s * 4, lerp(p.hip[1], p.knee[1], 0.5) - 12, 66]; };
   const smile = (g, k) => mix(g, { form: 1, blush: 0.55, browForm: -0.1 }, k);
 
+  // the pose of the design picture; the engine rests in it
+  const DESIGN = { roll: -0.1658, La: 0.442, Lf: 0.05, Lea: 0.442, Lef: 0.15, Ra: 0.442, Rf: 0.05, Rea: 0.442, Ref: 0.15, LLa: 0.055, RLa: 0.104, mouth: 0.8, form: 0.6 };
+
   // ---------------------------------------------------------------- personality on top of the shared states
   function pose(g, I, t, A) {
     const st = I.st, T = I.stT, sit = I.support && !['drag', 'fall', 'walk'].includes(st), calm = ['idle', 'wave', 'act', 'land', 'wake'].includes(st);
-    g.form = max(g.form, 0.5); if (!sit && st !== 'walk') { g.LLa += 0.025; g.RLa += 0.074; } // her stance in the design picture
+    if (!calm || sit) g.roll -= DESIGN.roll; if (I.talk <= 0.02) g.mouth = 0; // the tilted head and the open smile of the design picture belong to standing still
     if (calm && !sit) { // light on her feet: a small bounce, arms held a little away like a penguin
       const b = sin(t * 3.1), k = st === 'idle' ? 1 : 0.5;
-      g.rise += (b * 0.5 + 0.5) * 1.2 * k; g.roll += -0.15 + sin(t * 1.55) * 0.03 * k; g.lean += sin(t * 1.55 + 0.5) * 0.012 * k; // head tilted to her right, arms open: the pose of the design picture
-      for (const S of 'LR') { g[S + 'a'] += 0.27 + b * 0.012 * k; g[S + 'ea'] += 0.35 + b * 0.025 * k; g[S + 'ef'] -= 0.06; g.hands[S] = 'spread'; }
+      g.rise += (b * 0.5 + 0.5) * 1.2 * k; g.roll += sin(t * 1.55) * 0.03 * k; g.lean += sin(t * 1.55 + 0.5) * 0.012 * k; const o = st === 'land' ? 1 : 0;
+      for (const S of 'LR') { g[S + 'a'] += 0.27 * o + b * 0.012 * k; g[S + 'ea'] += 0.35 * o + b * 0.025 * k; g.hands[S] = 'spread'; }
     }
     if (sit && st !== 'sleep') { // feet swing in turns, the body rocks along
       const p = t * 3.0; leg(g, 'L', 1.32 + sin(p + 0.6) * 0.03, 1.26 + sin(p) * 0.3, -0.05); leg(g, 'R', 1.32 - sin(p + 0.6) * 0.03, 1.26 - sin(p) * 0.3, -0.05);
@@ -58,9 +63,9 @@
       for (const [S, o] of [['L', 0], ['R', PI]]) {
         const s = sin(ph + o), c = cos(ph + o), lift = Math.pow(max(0, c), 1.5), O = S === 'L' ? 'R' : 'L';
         leg(g, S, s * 0.25 + 0.05 + lift * 0.34 * on, 0.08 + lift * 0.92 * on, 0.01);
-        arm(g, O, 0.3 + abs(s) * 0.05, s * 0.6, 0.34, s * 0.75 + 0.45);
+        arm(g, O, 0.4 + s * s * 0.05, s * 0.38 + s * s * 0.12, 0.44, s * 0.46 + s * s * 0.14 + 0.32); // swings further forward than back
       }
-      g.bodyYaw = 0.5 * d; g.rise = (0.5 - 0.5 * cos(2 * ph + 0.5)) * 4.5; g.lean = 0.055 * d + sin(ph) * 0.025; g.roll = sin(ph + 0.5) * 0.075; g.yaw = -0.2 * d; g.pitch = -0.05 + sin(2 * ph + 0.9) * 0.035;
+      g.bodyYaw = 0.62 * d; g.rise = (0.5 - 0.5 * cos(2 * ph + 0.5)) * 4.5; g.lean = 0.055 * d + sin(ph) * 0.025; g.roll = sin(ph + 0.5) * 0.075; g.yaw = -0.04 * d; g.lookX = 0.45 * d; g.pitch = -0.05 + sin(2 * ph + 0.9) * 0.035;
       g.form = 0.9; g.mouth = max(g.mouth, 0.16 + 0.08 * sin(ph)); g.brow = 0.3; g.blush = 0.4;
     } else if (st === 'sleep') { // nods off with her hands folded in her lap
       if (!sit) { leg(g, 'L', 1.38, 3.35, -0.06); leg(g, 'R', 1.38, 3.35, -0.06); } else { leg(g, 'L', 1.32, 1.3, -0.05); leg(g, 'R', 1.32, 1.3, -0.05); } const b = sin(t * 1.25); g.pitch = 0.36 + b * 0.035; g.roll = 0.24 + b * 0.03; g.yaw = 0.14; g.lean = 0.05; g.bodyPitch = 0.12 + b * 0.02; g.form = 0.55; g.mouth = 0; g.browForm = -0.3; g.blush = 0.5;
@@ -72,7 +77,7 @@
       leg(g, 'L', 0.3 + sin(w * 0.8) * lerp(0.12, 0.34, f), 0.65 + sin(w * 0.8 + 1) * lerp(0.16, 0.4, f), 0.1); leg(g, 'R', 0.3 - sin(w * 0.8) * lerp(0.12, 0.34, f), 0.65 - sin(w * 0.8 + 1) * lerp(0.16, 0.4, f), 0.1);
       g.smileEye = h; g.wide = 0.7 * f; g.brow = lerp(0.35, 0.9, f); g.browForm = lerp(-0.1, -0.8, f); g.form = lerp(1, -0.25, f); g.blush = lerp(0.65, 0.35, f); g.prop.sweat = f;
       g.mouth = max(I.talk, lerp(0.45 + sin(t * 13) * 0.12, 0.6, f)); g.pitch += lerp(-0.06 + sin(t * 13 + 1) * 0.025, -0.05, f); g.roll += sin(e) * 0.06; g.hands.L = g.hands.R = 'open';
-    } else if (st === 'fall') { g.hands.L = g.hands.R = 'open'; g.mouth = max(g.mouth, I.high ? 0.85 : 0.4); g.form = I.high ? -0.5 : 0.4; g.brow = 1; g.pitch = I.high ? 0.12 : 0.04; g.prop.sweat = I.high ? 1 : 0; }
+    } else if (st === 'fall') { g.hands.L = g.hands.R = 'open'; g.mouth = max(g.mouth, I.high ? 0.85 : 0.5); g.form = I.high ? -0.5 : 0.4; g.brow = 1; g.pitch = I.high ? 0.12 : 0.04; g.prop.sweat = I.high ? 1 : 0; }
     else if (st === 'pat') { // melts into the hand, hands together at the chest, up on her toes
       const k = ease(T / 0.3), w = sin(t * 5.2); g.mouth = max(g.mouth, 0.5 * k); g.form = 1; g.pitch -= 0.05 * k; g.lean += w * 0.03 * k;
       if (!sit) tiptoe(g, k * (0.6 + 0.4 * sin(t * 5.2 + 1)), 3);
@@ -105,7 +110,7 @@
       if (!I.support) { g.rise += 10 * win(t, 0.02, 0.4, 0.15, 0.2); crouch(g, 0.22 * k); mix(g, { LLa: -0.03, RLa: -0.03 }, k); }
       mix(g, { wide: 1, eyeL: 1.1, eyeR: 1.1, brow: 1, form: 0 }, s); g.mouth = 0.4 * s + 0.32 * k; mix(g, { La: 0.8, Lea: 1.1, Ra: 0.8, Rea: 1.1 }, s);
       g.lean += w * 0.05; g.roll += 0.1 * k - w * 0.08; g.pitch += 0.1 * k; g.sway += w * 3; mix(g, { blush: 1, form: 0.9, browForm: -0.6 }, k); g.smileEye = win(t, 0.7, 2.1, 0.2, 0.35); g.prop.hearts = win(t, 0.8, 2.0, 0.3, 0.4) * 0.8;
-      reach(g, A, 'L', onFace(-38, 54, 18), k, DOWN.L); reach(g, A, 'R', onFace(38, 54, 18), k, DOWN.R); g.hands.L = g.hands.R = t < 0.35 ? 'open' : 'relax';
+      reach(g, A, 'L', onFace(-38, 54, 18), k, PAST.L); reach(g, A, 'R', onFace(38, 54, 18), k, PAST.R); g.hands.L = g.hands.R = t < 0.35 ? 'open' : 'relax';
     } },
     // explaining with both hands open, a beat on the important word
     talk1: { dur: 2.6, pose(g, t, I, A) {
@@ -127,11 +132,11 @@
       g.smileEye = win(t, 2.9, 3.8, 0.2, 0.3);
     } },
     // stomach growls: hand on tummy, looks down, looks up embarrassed
-    idle2: { dur: 4.4, pose(g, t, I, A) {
-      const k = win(t, 0, 4.3, 0.45, 0.6), look = win(t, 0.4, 2.1, 0.35, 0.4), shy = win(t, 2.0, 4.1, 0.35, 0.5), gr = win(t, 0.8, 1.6, 0.15, 0.4);
+    idle2: { dur: 4.6, pose(g, t, I, A) {
+      const k = win(t, 0, 4.55, 0.5, 0.95), look = win(t, 0.4, 2.1, 0.35, 0.4), shy = win(t, 2.0, 4.1, 0.35, 0.5), gr = win(t, 0.8, 1.6, 0.15, 0.4);
       g.bodyPitch += 0.1 * look; g.pitch += 0.22 * look; g.lookY = lerp(g.lookY, 1, look); mix(g, { brow: 0.7, browForm: -0.7, form: -0.1 }, look); g.mouth = 0.26 * look + 0.4 * shy; g.sway += sin(t * 20) * 0.9 * gr;
       mix(g, { blush: 0.95, form: 0.85, browForm: -0.7, lookX: -0.8 }, shy); g.yaw += -0.22 * shy; g.roll += 0.12 * shy; g.smileEye = win(t, 2.9, 3.9, 0.2, 0.3); g.prop.sweat = shy * 0.9;
-      const c = sin(t * 5); reach(g, A, 'L', onBody(-7 + c * 3, 0.66 + 0.02 * c, 24), k); reach(g, A, 'R', (r) => { const a = onBody(8 + c * 3, 0.72, 25)(r), b = onFace(39, 58, 18)(r), z = seg(t, 1.9, 2.6); return a.map((v, i) => lerp(v, b[i], z)); }, k, DOWN.R); g.hands.L = g.hands.R = 'relax';
+      const c = sin(t * 5); reach(g, A, 'L', onBody(-7 + c * 3, 0.66 + 0.02 * c, 24), k); reach(g, A, 'R', (r) => { const a = onBody(8 + c * 3, 0.72, 25)(r), b = onFace(39, 58, 18)(r), z = seg(t, 1.9, 2.6); return a.map((v, i) => lerp(v, b[i], z)); }, k, PAST.R); g.hands.L = g.hands.R = 'relax';
     } },
     // sniff, sniff: something is baking. Follows the scent on tiptoe, then lights up
     idle3: { dur: 4.6, pose(g, t, I, A) {
@@ -142,9 +147,9 @@
     } },
     // hums and rocks with her chin on her hands, then giggles behind one hand
     sit1: { dur: 4.4, pose(g, t, I, A) {
-      const a = win(t, 0, 2.9, 0.5, 0.5), b = win(t, 2.5, 4.3, 0.4, 0.55), w = sin(t * 3.0);
+      const a = win(t, 0, 3.15, 0.55, 0.9), b = win(t, 2.5, 4.3, 0.4, 0.55), w = sin(t * 3.0);
       g.bodyPitch += 0.14 * a; g.roll += w * 0.12 * a + 0.12 * b; g.lean += w * 0.05 * a; g.pitch += -0.05 * a + 0.08 * b; g.smileEye = win(t, 0.6, 2.4, 0.3, 0.4) * 0.999 + win(t, 2.9, 4.0, 0.2, 0.3); smile(g, max(a, b)); g.mouth = 0.45 * b;
-      reach(g, A, 'L', onFace(-29, 63, 18), a, DOWN.L); reach(g, A, 'R', (r) => { const p = onFace(29, 63, 18)(r), q = onFace(9, 58, 22)(r), z = seg(t, 2.3, 2.9); return p.map((v, i) => lerp(v, q[i], z)); }, win(t, 0, 4.3, 0.5, 0.55), DOWN.R); g.hands.L = g.hands.R = 'relax'; g.pitch += sin(t * 12) * 0.02 * b;
+      reach(g, A, 'L', onFace(-29, 63, 18), a, PAST.L); reach(g, A, 'R', (r) => { const p = onFace(29, 63, 18)(r), q = onFace(9, 58, 22)(r), z = seg(t, 2.3, 2.9); return p.map((v, i) => lerp(v, q[i], z)); }, win(t, 0, 4.4, 0.55, 0.9), PAST.R); g.hands.L = g.hands.R = 'relax'; g.pitch += sin(t * 12) * 0.02 * b;
     } },
     // still on her knees, rubs an eye, yawns behind a hand, stretches on tiptoe, blinks awake
     wake: { dur: 3.4, pose(g, t, I, A) {
@@ -202,11 +207,11 @@
   // Every picture was cut in its own frame while she stood like the design picture (REF below); BOX tells which part of that frame it covers.
   // Body: units from the floor under her. Head: units from the head centre. Limbs: (across, along) the bone. Hung things: from their knot.
   const BOX = {
-    hairFront: [-47, -47, 45, 64], hairShade: [-47, -47, 45, 64], hairBack: [-52, -45, 52, 60], pony: [-9, -16, 44, 94], ahogeFit: [-24, -14.5, 2, 3],
-    ribbonLoops: [-16, -24, 17, 20], ribbonTail: [-3, -2, 17, 41], faceBase: [-34, -42, 34, 38], eyeWhiteL: [-24.89, -3.63, -0.89, 14.37],
-    eyeLashL: [-24.89, -3.63, -0.89, 14.37], eyeFoldL: [-24.89, -3.63, -0.89, 4.96], irisL: [-18.89, -0.63, -6.89, 13.37], eyeWhiteR: [0.49, -4.42, 24.49, 13.58],
-    eyeLashR: [0.49, -4.42, 24.49, 13.58], eyeFoldR: [0.49, -4.42, 24.49, 4.17], irisR: [6.49, -1.42, 18.49, 12.58], mouthRef: [-7.6, 17, 6.8, 28],
-    browL: [-24.84, -13.53, -6.84, -3.53], browR: [2.76, -14.51, 20.76, -4.51], blouse: [-32.24, -378.61, 31.79, -291.07], tieBow: [-17.02, -358.46, 16.12, -320.4],
+    hairFront: [-47, -47, 45, 64], hairShade: [-31, -32, 29, 22], hairBack: [-52, -45, 52, 60], pony: [-9, -16, 44, 94], ahogeFit: [-24, -14.5, 2, 3],
+    ribbonLoops: [-16, -24, 17, 20], ribbonTail: [-3, -2, 17, 41], faceBase: [-34, -30, 34, 38], eyeWhiteL: [-24.89, -3.63, -0.89, 14.37], eyeMaskL: [-24.89, -3.63, -0.89, 14.37], eyeMaskR: [0.49, -4.42, 24.49, 13.58],
+    eyeLashL: [-26.89, -3.63, 0.11, 14.37], eyeFoldL: [-24.89, -3.63, -0.89, 5.37], irisL: [-18.89, -0.63, -6.89, 13.37], eyeWhiteR: [0.49, -4.42, 24.49, 13.58],
+    eyeLashR: [-1.51, -4.42, 25.49, 13.58], eyeFoldR: [0.49, -4.42, 24.49, 4.58], irisR: [6.49, -1.42, 18.49, 12.58], mouthRef: [-7.6, 17, 6.8, 28],
+    browL: [-25.91, -12.69, -5.91, -2.69], browR: [2, -13.87, 22, -3.87], blouse: [-32.24, -378.61, 31.79, -291.07], tieBow: [-17.02, -358.46, 16.12, -320.4],
     tieCollar: [-17.02, -358.46, 16.12, -320.4], apronCloth: [-39.41, -293.98, 40.3, -236.21], apronBow: [9.4, -298.91, 28.66, -288.61],
     apronTailA: [15.67, -293.53, 22.84, -270.7], apronTailB: [19.26, -293.53, 30.9, -268.46], skirtFull: [-58.21, -298.91, 54.63, -218.75],
     skirtShade: [-58.21, -298.91, 54.63, -218.75], sleeveL: [-19.5, -17, 21.5, 133], sleeveLin: [-20, -14, 20, 90], handSpreadL: [-21.5, 114, 5, 156.5],
@@ -277,7 +282,7 @@
         }
         const dd = soft(this.ch[c].update(rest, r.S), rest, m); grid.push(rest.map((p, j) => [p[0] + dd[j][0] - ref[j][0], p[1] + dd[j][1] * (dd[j][1] < 0 ? 0.45 : 1) - ref[j][1]]));
       }
-      this.D = L.refine(grid[0].map((_, j) => grid.map((c) => c[j])), 12, 16); this.yaw = q.bodyYaw;
+      this.D = L.refine(grid[0].map((_, j) => grid.map((c) => c[j])), 12, 16); this.yaw = r.bodyYaw;
     }
     // slide: how far the picture turns with the body
     at(x, y, slide) {
@@ -294,11 +299,11 @@
   const FAR = [0.95, 0.92, 0.93], LID = [[-6.5, -5, -4.2, -3, -1.5, 0.2, 2, 3.8, 5.3, 6.6, 7.5, 10], [-1, -2, -3.4, -4.5, -5.3, -5.6, -5.4, -4.8, -4.1, -2.8, -0.8, -0.4]]; // upper lid, from the iris centre
   const PART = {
     // ------------------------------ head
-    hairBack(r, L) { const H = r.head; put(L, 'hairBack', (x, y) => { const k = clamp((y - 5) / 55, 0, 1), u = clamp(x / 45, -1, 1), a = r.swL(k), b = r.swR(k); const top = ease((-y - 4) / 22); return add(add(H(x * (1 - 0.05 * top), y * (1 - 0.06 * top), lerp(-12, r.faceZ(x, y) * 0.85, top)), r.grav(y)), [lerp(a[0], b[0], (u + 1) / 2), lerp(a[1], b[1], (u + 1) / 2)], 0.8); }, 10, 12, { tint: [0.92, 0.86, 0.86] }); }, // its crown stays under the front hair however she nods
-    pony(r, L) { const K = r.head(37.35, -26.6, -3), a = (r.q.roll + r.q.lean * 0.6 - REF.roll) * 0.35 - r.hang * 0.75, rest = [0, 1, 2, 3, 4].map((i) => add(K, rot(8, i * 23, a))), s = sway(L, r.mem.pony, rest, r.S, 26); put(L, 'pony', (x, y) => add(add(K, rot(x, y, a)), s(y / 94)), 6, 16); },
+    hairBack(r, L) { const H = r.head; put(L, 'hairBack', (x, y) => { const k = clamp((y - 5) / 55, 0, 1), u = clamp(x / 45, -1, 1), a = r.swL(k), b = r.swR(k); const top = ease((-y - 4) / 22); return add(add(H(r.wide(x) * (1 - 0.05 * top), y * (1 - 0.06 * top), lerp(-12, r.faceZ(x, y) * 0.85, top)), r.grav(y)), [lerp(a[0], b[0], (u + 1) / 2), lerp(a[1], b[1], (u + 1) / 2)], 0.8); }, 10, 12, { tint: [0.92, 0.86, 0.86] }); }, // its crown stays under the front hair however she nods
+    pony(r, L) { const K = add(r.hairAt(34.55, -26.6, 4), r.headV(2.8, 0, -3)), a = (r.q.roll + r.q.lean * 0.6 - REF.roll) * 0.35 - r.hang * 0.75, rest = [0, 1, 2, 3, 4].map((i) => add(K, rot(8, i * 23, a))), s = sway(L, r.mem.pony, rest, r.S, 26); put(L, 'pony', (x, y) => add(add(K, rot(x, y, a)), s(y / 94)), 6, 16); },
     face(r, L) {
       const H = r.head, q = r.q, pf = clamp(r.prop.puff || 0, 0, 1), F = (x, y) => H(x + Math.sign(x) * 2.2 * pf * Math.exp(-(((y - 20) / 7) ** 2)) * ease((abs(x) - 8) / 10), y, r.faceZ(x, y));
-      put(L, 'faceBase', F, 12, 12, { mask: 1 }); put(L, 'hairShade', (x, y) => add(r.hairAt(x, y, 3), [0.5, 1.35]), 14, 16, { masked: 1, alpha: 0.9 });
+      put(L, 'faceBase', F, 12, 12, { mask: 1 }); put(L, 'hairShade', (x, y) => r.hairAt(x, y, 4), 10, 9, { masked: 1 });
       const b = clamp((q.blush - 0.3) * 1.5, 0, 1); if (b > 0.01) for (const s of [-1, 1]) L.onFace(r, 'blushFit', s * 17 - 0.4, 15.4, 10.5, { h: 5.6, masked: 1, flip: s > 0, alpha: b });
       // mouth: the picture's own open smile, squeezed towards its upper edge
       const m = clamp(q.mouth, 0, 1), op = ease((m - 0.05) / 0.16), fm = clamp(-q.form * 1.6 + 0.1, 0, 1), sad = ease((fm - 0.38) / 0.24), wS = 1 - 0.42 * ease(fm * 2), wO = 1 + 0.6 * (1 - ease(fm * 2 - 1)), ky = m < 0.8 ? 0.34 + 0.66 * (m / 0.8) : 1 + (m - 0.8) * 0.7, kx = 0.9 + 0.1 * min(1, m / 0.8);
@@ -309,27 +314,27 @@
     // eyes cut from the design picture, one for each side: white, iris behind the lids, lashes; closed and laughing eyes from the sheet.
     // The upper lid slides down for a blink and the lower lid comes up for a laugh; the lash line keeps its thickness.
     eye(r, L, S) {
-      const q = r.q, s = S === 'L' ? -1 : 1, cx = s < 0 ? -12.9 : 12.5, cy = s < 0 ? 6.4 : 5.6, low = cy + 4.5, sm = clamp(q.smileEye, 0, 1), e = clamp(s < 0 ? q.eyeL : q.eyeR, 0, 1.12), rs = ease(sm * 1.9), dn = max(1 - e, 0.4 * rs), up = 0.6 * rs * min(1, e), op = max(0, 1 - dn - up), vis = ease((op - 0.03 - 0.3 * ease(sm * 4)) / 0.15), id = s < 0 ? 2 : 3;
+      const q = r.q, s = S === 'L' ? -1 : 1, cx = s < 0 ? -12.9 : 12.5, cy = s < 0 ? 6.4 : 5.6, low = cy + 4.5, sm = clamp(q.smileEye, 0, 1), e = clamp(s < 0 ? q.eyeL : q.eyeR, 0, 1.12), rs = ease(sm * 1.9), gz = clamp(q.lookY, -1, 1) * min(1, e), dn = max(1 - e, 0.4 * rs) + (gz > 0 ? 0.11 : 0.03) * gz * (1 - rs), /* the lid follows the gaze */ up = 0.6 * rs * min(1, e), op = max(0, 1 - dn - up), vis = ease((op - 0.03 - 0.3 * ease(sm * 4)) / 0.15), id = s < 0 ? 2 : 3;
       const F = (x, y) => {
         if (abs(dn) + up < 0.005) return r.face(x, y); const v = s * (x - cx), yl = cy + at1(LID[0], LID[1], v), h = low - yl, a = max(1, h + 0.5 - 3.4 * ((v - 1) / 7.5) ** 2) * dn, b = -h * up, t = clamp((y - yl - 0.9) / (h - 1.2), 0, 1);
         return r.face(x, t <= 0 ? y + a : t >= 1 ? y + b : lerp(yl + 0.9 + a, low - 0.3 + b, t));
       };
       if (vis > 0) {
-        const wd = clamp(q.wide, 0, 1), k = 1 - wd * 0.12, ox = clamp(q.lookX, -1.2, 1.2) * 1.9, oy = clamp(q.lookY, -1.2, 1.2) * 1.1 + (max(0, dn) - up) * 1.6;
-        put(L, 'eyeWhite' + S, F, 10, 8, { mask: id, alpha: vis }); put(L, 'iris' + S, (x, y) => r.face(cx + (x - cx) * k + ox, cy + (y - cy) * k + oy), 4, 4, { masked: id, alpha: vis }); put(L, 'eyeLash' + S, F, 12, 9, { alpha: vis }); const fo = vis * (1 - ease(dn * 1.7)); if (fo > 0.01) put(L, 'eyeFold' + S, (x, y) => r.face(x, y + dn * 2.4), 6, 3, { alpha: fo });
+        const wd = clamp(q.wide, 0, 1), k = 1 - wd * 0.12, lk = clamp(q.lookX, -1.2, 1.2) * s, ox = s * lk * (lk > 0 ? 1.9 : 0.5), oy = clamp(q.lookY, -1.2, 1.2) * 1.1 + (max(0, dn) - up) * 1.6;
+        put(L, 'eyeWhite' + S, F, 10, 8, { alpha: vis }); put(L, 'eyeMask' + S, F, 10, 8, { mask: id, hidden: true }); put(L, 'iris' + S, (x, y) => r.face(cx + (x - cx) * k + ox, cy + (y - cy) * k + oy), 4, 4, { masked: id, alpha: vis }); put(L, 'eyeLash' + S, F, 12, 9, { alpha: vis }); const fo = vis * (1 - ease(dn * 1.7)); if (fo > 0.01) put(L, 'eyeFold' + S, (x, y) => r.face(x, y + dn * 2.4), 6, 3, { alpha: fo });
       }
       const shut = 1 - vis, hp = ease((sm - 0.08) / 0.14), a = min(1, shut * 1.5);
       if (shut > 0) { if (hp < 1) L.onFace(r, 'eyeClosed', s * 13.1 - 0.2, low - 1.8, 16.4, { a: s * 0.04, flip: s < 0, alpha: a * (1 - hp) }); if (hp > 0) L.onFace(r, 'eyeHappy', s * 13 - 0.2, cy + 0.6, 15.6, { a: s * 0.02, flip: s < 0, alpha: a * hp }); }
     },
-    brow(r, L, S) { const q = r.q, s = S === 'L' ? -1 : 1, b = BOX['brow' + S], cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, a = -s * q.browForm * 0.24; put(L, 'brow' + S, (x, y) => { const p = rot(x - cx, y - cy, a); return r.face(cx + p[0] - s * q.browForm * 0.6, cy + p[1] - q.brow * 3, 3); }, 5, 2, { alpha: 0.85 }); },
+    brow(r, L, S) { const q = r.q, s = S === 'L' ? -1 : 1, b = BOX['brow' + S], cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, a = -s * q.browForm * 0.24; put(L, 'brow' + S, (x, y) => { const p = rot(x - cx, y - cy, a); return r.face(cx + p[0] - s * q.browForm * 0.6, cy + p[1] - q.brow * 3, 1.5); }, 6, 2); },
     // one springy hair: the picture bends round its root
     ahoge(r, L) {
       const R = r.head(-0.24, -39, 12), roll = r.q.roll + r.q.lean * 0.6, rest = [R, r.head(-0.24, -54, 4), r.head(-0.24, -68, 0)], p = r.mem.aho.update(rest, r.S)[2], an = clamp(atan2(p[0] - R[0], R[1] - p[1]) - atan2(rest[2][0] - R[0], R[1] - rest[2][1]), -0.7, 0.7), w = cos(r.headYaw * 0.7);
       put(L, 'ahogeFit', (x, y) => add(R, rot(x * w, y, roll - REF.roll + an * min(1.6, hypot(x, y) / 22))), 8, 6);
     },
     ribbon(r, L) {
-      const roll = r.q.roll + r.q.lean * 0.6, H = r.head, K = H(34.55, -26.6, 7), a0 = (roll - REF.roll) * 0.35 - r.hang * 0.75, a = a0 > 0 ? 0.12 * Math.tanh(a0 / 0.12) : a0, s = flutter(L, r.mem.rib, [0, 1, 2, 3].map((i) => add(K, rot(i * 3, i * 13, a))), r.S, 13, -0.3), j = s(1)[0] * 0.012; // the tail never blows across her face
-      put(L, 'ribbonTail', (x, y) => add(add(K, rot(x, y, a)), s(y / 41)), 3, 8); put(L, 'ribbonLoops', (x, y) => { const p = rot(x, y, j * hypot(x, y) / 14); return H(34.55 + p[0], -26.6 + p[1], 8); }, 6, 6);
+      const roll = r.q.roll + r.q.lean * 0.6, K = r.hairAt(34.55, -26.6, 4), H = (x, y) => add(K, r.headV(x, y, 1)), a0 = (roll - REF.roll) * 0.35 - r.hang * 0.75, a = a0 > 0 ? 0.12 * Math.tanh(a0 / 0.12) : a0, s = flutter(L, r.mem.rib, [0, 1, 2, 3].map((i) => add(K, rot(i * 3, i * 13, a))), r.S, 13, -0.3), j = s(1)[0] * 0.012; // the tail never blows across her face
+      put(L, 'ribbonTail', (x, y) => add(add(K, rot(x, y, a)), s(y / 41)), 3, 8); put(L, 'ribbonLoops', (x, y) => { const p = rot(x, y, j * hypot(x, y) / 14); return H(p[0], p[1]); }, 6, 6);
     },
     // ------------------------------ body
     leg(r, L, S, o) {
@@ -366,7 +371,7 @@
       const j0 = Math.round((from - b[1]) / (b[3] - b[1]) * 34), g = []; for (let j = j0; j <= 34; j++) { const row = []; for (let i = 0; i <= 8; i++) row.push(PART.sleeveAt(r, L, S, lerp(b[0], b[2], i / 8), lerp(b[1], b[3], j / 34))); g.push(row); } L.mesh(n, g, { alpha, uv: [0, j0 / 34, 1, 1] });
     },
     hand(r, L, S, alpha) {
-      const W = r.handW[S], a = r.arms[S], N = Object.keys(HAND).sort((x, y) => (W[x] || 0) - (W[y] || 0)), top = N[N.length - 1], f = r.armF[S];
+      const W = r.I && r.I.still ? { spread: 1 } : r.handW[S], N = Object.keys(HAND).sort((x, y) => (W[x] || 0) - (W[y] || 0)), top = N[N.length - 1], f = r.armF[S];
       for (const n of N) { const w = W[n] || 0; if (w <= 0.01 && n !== top) continue; const al = alpha * (n === top ? 1 : min(1, w * 2)), h = HAND[n]; if (!h) { put(L, 'handSpread' + S, f, 5, 6, { alpha: al }); continue; } const e = f(0, 118), w1 = f(0, 126.5); L.sprite(h[0], w1, h[1], atan2(w1[1] - e[1], w1[0] - e[0]) - PI / 2, { ay: h[2], ax: S === 'L' ? 1 - h[3] : h[3], flip: S === 'L', alpha: al }); }
     },
   };
@@ -387,8 +392,11 @@
     r.armRef = (k, d, t) => { const T = ax[k]; return [(k === 'L' ? -34.03 : 34.03) + T[0] * t + T[1] * d, -347.3 + T[1] * t - T[0] * d]; };
     for (const k of ['L', 'R']) { const a = r.arms[k], sh = [a.shoulder[0], a.shoulder[1] - br * 0.8]; r.armF[k] = limb(sh, add(a.elbow, [0, -br * 0.4]), a.wrist, REF.U, REF.F, 26); const f = r.armF[k], rest = [f(0, 60), f(0, 84), f(0, 106)], d = soft(m.sl[k === 'L' ? 0 : 1].update(rest, S), rest, 5)[2], flatness = abs(a.wrist[0] - a.elbow[0]) / D.foreArm; r.sag[k] = [d[0], d[1] + 2.2 * flatness]; const u = atan2(abs(a.elbow[0] - a.shoulder[0]), a.elbow[1] - a.shoulder[1]) - 0.43; r.away[k] = max(ease((abs(u) - 0.12) / 0.25), ease((abs(q[k + 'ea'] - q[k + 'a']) - 0.5) / 0.5), ease((abs(q[k + 'ef']) - 0.5) / 0.4)); } // away: how far the arm has left the pose of the picture
     const pull = (k, d, t) => { const a = r.armF[k](d, t), b = r.armRef(k, d, t), c = r.body(b[0], b[1], 0); return [a[0] - c[0], a[1] - c[1]]; }; r.pull = { L: pull('L', 9, 26), R: pull('R', -6, 12) }; // how far the sleeves drag the cardigan along
+    r.headV = (x, y, z) => { const a = r.head(x, y, z), b = r.head(0, 0, 0); return [a[0] - b[0], a[1] - b[1]]; }; // direction in the head's frame
     // hair: three soft groups (left locks, right lock, fringe) on top of the hanging offset
-    r.grav = hangFrom(r); const base = (x, y, l) => add(r.head(x, y, r.faceZ(x, min(y, 22)) * 0.85 + l), r.grav(y));
+    // a head is round: when it turns, the outline of the hair keeps its width while the middle moves
+    const keep = 1 / cos(r.headYaw) - 1; r.wide = (x) => x * (1 + keep * ease((abs(x) - 13) / 19));
+    r.grav = hangFrom(r); const base = (x, y, l) => add(r.head(r.wide(x), y, r.faceZ(x, min(y, 22)) * 0.85 + l + 1.8 * ease((17 - abs(x)) / 12) * ease((14 - y) / 10)), r.grav(y)); // hair lies on the head a little above the face; the middle of the fringe stands off most
     const grp = (c, x, y0, y1, mx) => sway(L, c, [0, 1, 2, 3].map((i) => base(x, lerp(y0, y1, i / 3), 2)), S, mx); r.swL = grp(m.hair[0], -33, 0, 58, 13); r.swR = grp(m.hair[1], 31, 6, 58, 12); r.swM = grp(m.hair[2], 0, -30, 6, 3.4);
     r.hairAt = (x, y, l) => { const p = base(x, y, l), sl = ease((-x - 14) / 9), sr = ease((x - 14) / 9), mid = (1 - ease((abs(x + 1) - 12) / 9)) * clamp((y + 26) / 34, 0, 1), a = r.swL(clamp(y / 58, 0, 1)), b = r.swR(clamp((y - 6) / 52, 0, 1)), c = r.swM(mid); return [p[0] + a[0] * sl + b[0] * sr + c[0] * mid, p[1] + a[1] * sl + b[1] * sr + c[1] * mid * 0.7]; };
     // cardigan hems swing; close to the seat or the floor the cloth lies down instead of going through it
@@ -425,19 +433,19 @@
   for (const m of Object.values(motions)) { const f = m.pose; m.pose = (g, t, I, A) => { const n = g.mouth, k = m === motions.wake && t < 1.5 ? 1 : win(t, 0, m.dur, 0.35, 0.45); f(g, t, I, A); g.mouth = max(g.mouth, n * (1 - k)); }; }
 
   Live.register('mikan', {
-    dims: DIM, height: 452, pose, motions,
+    dims: DIM, height: 452, rest: DESIGN, pose, motions,
     init(m, L) {
       const n = (k, o) => Array.from({ length: k }, () => new L.Chain(o));
       m.skirt = new Cloth(L, { m: 8 }); m.apron = new Cloth(L, { m: 7, stiff: 0.1 }); m.hair = n(3, { stiff: 0.1, lift: 0.25, grav: 0.05 }); m.pony = new L.Chain({ stiff: 0.06, tip: 0.4, damp: 0.92, lift: 0.3, grav: 0.04 }); m.rib = new L.Chain({ stiff: 0.08, lift: 0.3, grav: 0.04 });
       m.aho = new L.Chain({ stiff: 0.13, tip: 0.6, damp: 0.93, lift: 0.4, grav: 0.05 }); m.tie = new L.Chain({ stiff: 0.1, damp: 0.88, lift: 0.3, grav: 0.04 }); m.tails = n(2, { stiff: 0.07, lift: 0.3, grav: 0.04 }); m.card = n(3, { stiff: 0.08, damp: 0.88, lift: 0.15, grav: 0.08 }); m.sl = n(2, { stiff: 0.14, damp: 0.86, lift: 0.3, grav: 0.1 });
     },
     draw(ctx, r, L) {
-      prepare(r, L); const P = r.prop, by = r.q.bodyYaw, z = { L: 34 * sin(by), R: -34 * sin(by) }, legs = ['L', 'R'].sort((a, b) => r.legs[a].z - r.legs[b].z), chin = r.head(0, 34, 20)[1], fr = {}, inF = {}, hi = {};
-      for (const S of ['L', 'R']) { fr[S] = ease((r.arms[S].z - 4) / 10); inF[S] = ease((z[S] + 17) / 9); hi[S] = fr[S] * ease((chin + 24 - r.armF[S](0, 140)[1]) / 9); } // in front of the chest / shoulder on the near side / hand beside the face
-      PROP.stars(r, L, false); PART.hairBack(r, L); for (const S of ['L', 'R']) if (inF[S] < 0.99) { PART.sleeveIn(r, L, S, 1); PART.arm(r, L, S, 1); }
+      prepare(r, L); const P = r.prop, by = r.q.bodyYaw, legs = ['L', 'R'].sort((a, b) => r.legs[a].z - r.legs[b].z), chin = r.head(0, 34, 20)[1], fr = {}, hi = {};
+      for (const S of ['L', 'R']) { fr[S] = ease((r.arms[S].z - 4) / 10); hi[S] = fr[S] * ease((chin + 24 - r.armF[S](0, 140)[1]) / 9); } // hand in front of the chest / beside the face
+      PROP.stars(r, L, false); PART.hairBack(r, L);
       PART.cardiganBack(r, L); for (const S of legs) { const o = r.legs[S === 'L' ? 'R' : 'L']; PART.leg(r, L, S, { fk: ease((abs(by) - 0.05) / 0.45) * ease((o.z - r.legs[S].z) / 50 + 0.5) }); }
-      PART.armSkin(r, L); for (const S of ['L', 'R']) PART.sleeveIn(r, L, S, inF[S]); PART.panels(r, L); PART.skirt(r, L); PART.apron(r, L); PART.torso(r, L); PART.apronBow(r, L); PART.tie(r, L);
-      for (const S of ['L', 'R']) { PART.arm(r, L, S, inF[S]); if (inF[S] < 0.99) PART.arm(r, L, S, fr[S] * (1 - inF[S]), 50); }
+      PART.armSkin(r, L); for (const S of ['L', 'R']) PART.sleeveIn(r, L, S, 1); PART.panels(r, L); PART.skirt(r, L); PART.apron(r, L); PART.torso(r, L); PART.apronBow(r, L); PART.tie(r, L);
+      for (const S of ['L', 'R']) PART.arm(r, L, S, 1);
       PART.pony(r, L); PART.face(r, L); PART.hair(r, L); PART.ahoge(r, L); PART.ribbon(r, L); for (const S of ['L', 'R']) { PART.eye(r, L, S); PART.brow(r, L, S); }
       for (const S of ['L', 'R']) PART.arm(r, L, S, hi[S], 50);
       PROP.tray(r, L); PROP.cake(r, L); PART.arm(r, L, 'R', fr.R * ease(((P.pick || 0) - 0.3) / 0.35) * ease((P.cake || 0) * 2), 50);
