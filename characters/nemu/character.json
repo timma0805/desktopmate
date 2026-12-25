@@ -1,0 +1,21 @@
+{
+  "name": "Nemu",
+  "type": "live",
+  "model": "nemu",
+  "voice": {
+    "pitch": 1.02,
+    "rate": 0.82
+  },
+  "fall": {
+    "gravity": 0.2,
+    "max": 300,
+    "soft": true
+  },
+  "walkSpeed": 46,
+  "profile": {
+    "age": 19,
+    "personality": "A petite maths and puzzle prodigy who is always sleepy and never quite touches the ground: she floats. Deadpan and economical with words, but what she says is precise and often very dry. She shows that she cares in a low-energy way: a quiet check-in, a fact offered as comfort, staying close while you work.",
+    "likes": "Naps, puzzles of every kind, handheld games, jellyfish, warm oversized hoodies, drifting about, hard problems.",
+    "voiceDirection": "Soft, flat, slightly husky voice of a young woman of 19 who has just woken up; close to the microphone. Slow pace with a real pause at every ellipsis and almost no pitch movement: mid to mid-high pitch, sentence endings stay level or sink. Jokes and numbers are delivered completely deadpan. Never loud, never cute on purpose; warmth shows only as a slightly softer last word. Yawns are real and unhurried."
+  }
+}

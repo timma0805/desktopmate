@@ -658,6 +658,7 @@
     } catch (e) { failed.push('exception: ' + e.message); console.log('EXCEPTION', e.stack); }
     async function liveTest(id) {
       const S = (n) => mate.test.shot(n), hush = () => { stopVoice(); bubble.classList.remove('show'); };
+      for (let i = 0; i < 80 && st !== 'idle'; i++) await wait(0.05); // let the start-up character land first
       await mate.test.switchChar(id); await liveReady; await wait(1.2);
       check('live character loads', !!actor && character.type === 'live', { layers: Object.keys(character.parts).length, walkSpeed: Math.round(walkSpeed) });
       check('greets with a subtitle', bubble.classList.contains('show'), bubble.textContent); await S('01-greet');

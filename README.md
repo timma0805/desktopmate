@@ -1,11 +1,13 @@
 # Desktop Mate
 
-A companion that lives on your Windows desktop, with three original animated
-characters made from painted layers that bend on a skeleton (Live2D style):
+A companion that lives on your Windows desktop, with four original animated
+characters in flat Japanese anime style. Each is made from painted layers that bend on
+a skeleton (Live2D style), with hair and cloth physics:
 
-- **Mikan**, the cute one: a junior baker. Unique action: a cupcake fresh from the oven.
-- **Reika**, the glamorous one: a jazz lounge singer. Unique action: an encore at a vintage microphone.
-- **Sayo**, the quiet one: a night librarian. Unique action: a book whose stars rise into a constellation.
+- **Mikan**, the cute one: a junior baker with a blonde side ponytail. Unique action: a cupcake fresh from the oven.
+- **Reika**, the sexy, cool one: a lounge singer with long black-and-red hair. Unique action: an encore at a vintage microphone.
+- **Sayo**, the quiet one: a night librarian with glasses. Unique action: a book whose stars rise into a constellation.
+- **Nemu**, the sleepy genius: she floats instead of walking and falls like a feather. Unique action: solves a puzzle cube with one lazy poke.
 
 Three simpler demos are included as well: Lumi (drawn in code), Pip (image files) and
 Kiko (bone layers).
@@ -26,7 +28,7 @@ Double-click **Start Desktop Mate.bat**. The first run installs Electron (needs
 | Drop from low / from high | Light landing / big landing with its own recovery |
 | Drop above a window | Sits on its top edge and follows it when it moves |
 | Click while she sleeps | Wakes up, stretches |
-| Right-click (or the tray icon) | Menu: talk, unique action, nap, character, subtitles (中文 / 日本語 / English), timer, size, walk, voice, sounds, quit |
+| Right-click (or the tray icon) | Menu: talk, unique action, nap, character, subtitles (中文 / 日本語 / English), timer, size, light outline for dark desktops, walk, voice, sounds, quit |
 | Leave it alone | Walks around, fidgets, talks now and then, falls asleep after 3 minutes |
 
 Empty space around the character is click-through. The voice uses the Windows
@@ -34,8 +36,9 @@ speech voices installed on your PC, with a mouth that moves while speaking.
 
 ## Voice recordings
 
-`Voice script.xlsx` lists all 138 lines with the exact file name for each. Put the audio
-in `characters/mikan/sounds/`, `characters/reika/sounds/` or `characters/sayo/sounds/`
+`Voice script.xlsx` lists all 184 lines (46 per character) with the exact file name for
+each. Put the audio in that character's folder: `characters/mikan/sounds/`,
+`characters/reika/sounds/`, `characters/sayo/sounds/` or `characters/nemu/sounds/`
 (for example `greet1.mp3`). Lines without a recording show a subtitle and use a Windows
 voice. After changing a `lines.json`, run `python tools/voice_script.py` to rebuild the
 Excel file (it starts again with empty Status and Notes columns).
@@ -73,7 +76,8 @@ Pick the character from the right-click menu under **Character**.
 
 `npm test` runs a self-test that exercises every animation, checks frame rate and that
 no transition jumps, and saves screenshots to `test-out/`. How the painted characters are
-built: [renderer/live/README.md](renderer/live/README.md).
+built: [renderer/live/README.md](renderer/live/README.md). Each character keeps its design picture in
+`characters/<name>/source/`. A file named `.wip` in a character folder hides it from the menu.
 
 ## Bone-animated characters (2D skeleton)
 
