@@ -3,7 +3,7 @@
 (function () {
   const { sin, cos, abs, max, min, PI, hypot, atan2, asin, sqrt } = Math;
   const lerp = Live.lerp, ease = Live.ease, clamp = Live.clamp, arm = Live.arm, leg = Live.leg;
-  const DIM = { headUp: 49, headW: 33, headH: 38, neckY: -347, shoulderY: -341, shoulderW: 30, hipY: -255, hipW: 18, thigh: 118, shin: 105, ankle: 32, kneeR: 15, upperArm: 60, foreArm: 58, seat: 18, faceDepth: 0.55 };
+  const DIM = { headUp: 54, headW: 33, headH: 38, neckY: -347, shoulderY: -341, shoulderW: 30, hipY: -255, hipW: 18, thigh: 118, shin: 105, ankle: 32, kneeR: 15, upperArm: 60, foreArm: 58, seat: 18, faceDepth: 0.55 };
 
   // ---------------------------------------------------------------- pose tools
   const CAM = 0.26;                                             // same camera tilt as the engine
@@ -62,7 +62,7 @@
       g.bodyYaw = 0.6 * d; g.rise = (0.5 - 0.5 * cos(2 * ph + 0.5)) * 4.5; g.lean = 0.055 * d + sin(ph) * 0.025; g.roll = sin(ph + 0.5) * 0.075; g.yaw = -0.2 * d; g.pitch = -0.05 + sin(2 * ph + 0.9) * 0.035;
       g.form = 0.9; g.mouth = max(g.mouth, 0.16 + 0.08 * sin(ph)); g.brow = 0.3; g.blush = 0.4;
     } else if (st === 'sleep') { // nods off with her hands folded in her lap
-      const b = sin(t * 1.25); g.pitch = 0.36 + b * 0.035; g.roll = 0.24 + b * 0.03; g.yaw = 0.14; g.lean = 0.05; g.bodyPitch = 0.12 + b * 0.02; g.form = 0.55; g.mouth = 0.1 + max(0, b) * 0.1; g.browForm = -0.3; g.blush = 0.5;
+      const b = sin(t * 1.25); g.pitch = 0.36 + b * 0.035; g.roll = 0.24 + b * 0.03; g.yaw = 0.14; g.lean = 0.05; g.bodyPitch = 0.12 + b * 0.02; g.form = 0.55; g.mouth = 0; g.browForm = -0.3; g.blush = 0.5;
       reach(g, A, 'L', onBody(-6, 1.02, 52), 1); reach(g, A, 'R', onBody(8, 1.0, 56), 1); g.hands.L = g.hands.R = 'relax';
     } else if (st === 'drag') { // flails first, then finds it funny
       const f = 1 - ease((T - 0.8) / 0.8), h = 1 - f, w = t * 10.5, e = t * 4.2;
@@ -73,10 +73,11 @@
       g.mouth = max(I.talk, lerp(0.45 + sin(t * 13) * 0.12, 0.6, f)); g.pitch += lerp(-0.06 + sin(t * 13 + 1) * 0.025, -0.05, f); g.roll += sin(e) * 0.06; g.hands.L = g.hands.R = 'open';
     } else if (st === 'fall') { g.hands.L = g.hands.R = 'open'; g.mouth = max(g.mouth, I.high ? 0.85 : 0.4); g.form = I.high ? -0.5 : 0.4; g.brow = 1; g.pitch = I.high ? 0.12 : 0.04; g.prop.sweat = I.high ? 1 : 0; }
     else if (st === 'pat') { // melts into the hand, hands together at the chest, up on her toes
-      const k = ease(T / 0.3), w = sin(t * 5.2); g.mouth = max(g.mouth, 0.2 * k); g.form = 1; g.pitch -= 0.05 * k; g.lean += w * 0.03 * k;
+      const k = ease(T / 0.3), w = sin(t * 5.2); g.mouth = max(g.mouth, 0.5 * k); g.form = 1; g.pitch -= 0.05 * k; g.lean += w * 0.03 * k;
       if (!sit) tiptoe(g, k * (0.6 + 0.4 * sin(t * 5.2 + 1)), 3);
       reach(g, A, 'L', onBody(-8, 0.32, 32), k, DOWN.L); reach(g, A, 'R', onBody(8, 0.34, 35), k, DOWN.R);
     }
+    if (I.talk <= 0.02 && (calm || (st === 'walk'))) g.mouth = max(g.mouth, 0.62 + sin(t * 0.9) * 0.08); // happy open smile is her neutral face
     if (I.talk > 0.02 && st !== 'drag') { g.form = max(g.form, 0.75); g.brow += 0.25; g.roll += sin(t * 2.6) * 0.04; }
   }
 
@@ -101,7 +102,7 @@
     click2: { dur: 2.5, pose(g, t, I, A) {
       const s = win(t, 0, 0.55, 0.12, 0.3), k = win(t, 0.3, 2.45, 0.3, 0.5), w = sin(t * 7.5) * win(t, 0.8, 2.1, 0.3, 0.4);
       if (!I.support) { g.rise += 10 * win(t, 0.02, 0.4, 0.15, 0.2); crouch(g, 0.22 * k); g.LLa = g.RLa = -0.03 * k; }
-      mix(g, { wide: 1, eyeL: 1.1, eyeR: 1.1, brow: 1, form: 0 }, s); g.mouth = 0.4 * s + 0.12 * k; mix(g, { La: 0.8, Lea: 1.1, Ra: 0.8, Rea: 1.1 }, s);
+      mix(g, { wide: 1, eyeL: 1.1, eyeR: 1.1, brow: 1, form: 0 }, s); g.mouth = 0.4 * s + 0.32 * k; mix(g, { La: 0.8, Lea: 1.1, Ra: 0.8, Rea: 1.1 }, s);
       g.lean += w * 0.05; g.roll += 0.1 * k - w * 0.08; g.pitch += 0.1 * k; g.sway += w * 3; mix(g, { blush: 1, form: 0.9, browForm: -0.6 }, k); g.smileEye = win(t, 0.7, 2.1, 0.2, 0.35); g.prop.hearts = win(t, 0.8, 2.0, 0.3, 0.4) * 0.8;
       reach(g, A, 'L', onFace(-39, 60, 18), k, DOWN.L); reach(g, A, 'R', onFace(39, 60, 18), k, DOWN.R); g.hands.L = g.hands.R = 'open';
     } },
@@ -127,7 +128,7 @@
     // stomach growls: hand on tummy, looks down, looks up embarrassed
     idle2: { dur: 4.4, pose(g, t, I, A) {
       const k = win(t, 0, 4.3, 0.45, 0.6), look = win(t, 0.4, 2.1, 0.35, 0.4), shy = win(t, 2.0, 4.1, 0.35, 0.5), gr = win(t, 0.8, 1.6, 0.15, 0.4);
-      g.bodyPitch += 0.1 * look; g.pitch += 0.22 * look; g.lookY = lerp(g.lookY, 1, look); mix(g, { brow: 0.7, browForm: -0.7, form: -0.1 }, look); g.mouth = 0.16 * look + 0.25 * shy; g.sway += sin(t * 20) * 0.9 * gr;
+      g.bodyPitch += 0.1 * look; g.pitch += 0.22 * look; g.lookY = lerp(g.lookY, 1, look); mix(g, { brow: 0.7, browForm: -0.7, form: -0.1 }, look); g.mouth = 0.26 * look + 0.4 * shy; g.sway += sin(t * 20) * 0.9 * gr;
       mix(g, { blush: 0.95, form: 0.85, browForm: -0.7, lookX: -0.8 }, shy); g.yaw += -0.22 * shy; g.roll += 0.12 * shy; g.smileEye = win(t, 2.9, 3.9, 0.2, 0.3); g.prop.sweat = shy * 0.9;
       const c = sin(t * 5); reach(g, A, 'L', onBody(-7 + c * 3, 0.66 + 0.02 * c, 24), k); reach(g, A, 'R', (r) => { const a = onBody(8 + c * 3, 0.72, 25)(r), b = onFace(39, 58, 18)(r), z = seg(t, 1.9, 2.6); return a.map((v, i) => lerp(v, b[i], z)); }, k, DOWN.R); g.hands.L = g.hands.R = 'relax';
     } },
@@ -141,7 +142,7 @@
     // hums and rocks with her chin on her hands, then giggles behind one hand
     sit1: { dur: 4.4, pose(g, t, I, A) {
       const a = win(t, 0, 2.9, 0.5, 0.5), b = win(t, 2.5, 4.3, 0.4, 0.55), w = sin(t * 3.0);
-      g.bodyPitch += 0.14 * a; g.roll += w * 0.12 * a + 0.12 * b; g.lean += w * 0.05 * a; g.pitch += -0.05 * a + 0.08 * b; g.smileEye = win(t, 0.6, 2.4, 0.3, 0.4) * 0.999 + win(t, 2.9, 4.0, 0.2, 0.3); smile(g, max(a, b)); g.mouth = 0.14 * a * (0.5 + 0.5 * sin(t * 6)) + 0.3 * b;
+      g.bodyPitch += 0.14 * a; g.roll += w * 0.12 * a + 0.12 * b; g.lean += w * 0.05 * a; g.pitch += -0.05 * a + 0.08 * b; g.smileEye = win(t, 0.6, 2.4, 0.3, 0.4) * 0.999 + win(t, 2.9, 4.0, 0.2, 0.3); smile(g, max(a, b)); g.mouth = 0.45 * b;
       reach(g, A, 'L', onFace(-34, 74, 16), a, DOWN.L); reach(g, A, 'R', (r) => { const p = onFace(34, 74, 16)(r), q = onFace(6, 58, 18)(r), z = seg(t, 2.3, 2.9); return p.map((v, i) => lerp(v, q[i], z)); }, win(t, 0, 4.3, 0.5, 0.55), DOWN.R); g.hands.L = 'open'; g.hands.R = 'relax'; g.pitch += sin(t * 12) * 0.02 * b;
     } },
     // still on her knees, rubs an eye, yawns behind a hand, stretches on tiptoe, blinks awake
@@ -183,7 +184,7 @@
       g.bodyYaw += -0.28 * start; g.yaw += -0.25 * start; g.lookX = lerp(g.lookX, -0.8, start); g.lookX = lerp(g.lookX, 0, both * (1 - start)); g.lookY = lerp(g.lookY, 0.8, win(t, 0.6, 1.6, 0.3, 0.3)); g.pitch += 0.12 * win(t, 0.6, 1.4, 0.3, 0.2);
       crouch(g, (0.3 * dip + 0.12 * tempt) * up); tiptoe(g, max(pop, out) * up, 4);
       smile(g, both * (1 - tempt)); g.brow = 0.7 * max(pop, out) + 0.3 * tempt; g.mouth = 0.5 * win(t, 1.25, 2.6, 0.2, 0.5); g.smileEye = win(t, 1.95, 2.75, 0.2, 0.25); g.lean += -0.03 * out; g.pitch -= 0.1 * out; g.roll += 0.1 * out;
-      g.lookY = lerp(g.lookY, 1, tempt); g.pitch += 0.17 * tempt; g.roll += -0.09 * tempt; mix(g, { form: 0.2, browForm: -0.6, blush: 0.6 }, tempt); g.mouth += 0.14 * tempt;
+      g.lookY = lerp(g.lookY, 1, tempt); g.pitch += 0.17 * tempt; g.roll += -0.09 * tempt; mix(g, { form: 0.2, browForm: -0.6, blush: 0.6 }, tempt); g.mouth += 0.28 * tempt;
       const near = win(t, 3.95, 4.6, 0.3, 0.2); g.pitch += 0.09 * near; g.mouth = lerp(g.mouth, 0.7, win(t, 3.85, 4.42, 0.25, 0.14)); g.eyeL = g.eyeR = lerp(1, 0.25, near);
       const ch = sin(t * 9) * yum; g.smileEye = max(g.smileEye, win(t, 4.5, 5.7, 0.2, 0.35)); mix(g, { blush: 1, form: 0.85, browForm: -0.2 }, yum); g.mouth *= 1 - 0.95 * yum; g.pitch += ch * 0.025; g.roll += sin(t * 4.5) * 0.09 * yum; g.lean += sin(t * 4.5) * 0.03 * yum;
       const hy = (r) => lerp(0.74, 0.5, seg(t, 0.55, 1.1)) + 0.05 * dip - 0.06 * out, hz = 34 + 26 * out;
@@ -228,18 +229,17 @@
   const L3 = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k)];
 
   // ---------------------------------------------------------------- the painted figure, one function per part
-  const FAR = [0.93, 0.89, 0.89], SH = [0.42, 0.22, 0.24];
+  const FAR = [0.94, 0.9, 0.91], SH = [0.55, 0.34, 0.36];
   const slim = (k) => pw([8.8, 9.2, 8.8, 7.8, 6.5, 5.6, 5.1, 4.9], k / 0.97); // half-width of the bare arm from shoulder to wrist
-  const HAND = { relax: ['hand', 17.4, 0.13, 0.48], open: ['handOpen', 35, 0.21, 0.513], fist: ['handFist', 20.5, 0.2, 0.49], point: ['handPoint', 18, 0.2, 0.49], peace: ['handPeace', 18.8, 0.2, 0.45], hold: ['handHold', 22.5, 0.2, 0.35] }; // picture, width, wrist line, wrist centre
+  const HAND = { relax: ['handSoft', 17.4, 0.13, 0.486], open: ['handOpenSoft', 36.5, 0.21, 0.485], fist: ['handFistSoft', 21.5, 0.2, 0.49], point: ['handPointSoft', 19.5, 0.2, 0.505], peace: ['handPeaceSoft', 20.3, 0.2, 0.44], hold: ['handHoldSoft', 23.6, 0.2, 0.37] }; // picture, width, wrist line, wrist centre
   const PART = {
-    bow(r, L) { const D = r.D, y = D.hipY - 45, B = r.body, w = 44 * (0.6 + 0.4 * cos(r.q.bodyYaw)), rest = [B(0, y, -22), B(0, y + 34, -28), B(0, y + 66, -30), B(0, y + 98, -32)]; L.strip('bow', hang(r.mem.bow, rest, r.S, 26), w, { tint: [0.93, 0.9, 0.93], rows: 12 }); },
+    bow(r, L) { const D = r.D, y = D.hipY - 45, B = r.body, w = 44 * (0.6 + 0.4 * cos(r.q.bodyYaw)), rest = [B(0, y, -22), B(0, y + 34, -28), B(0, y + 66, -30), B(0, y + 98, -32)]; L.strip('bow', hang(r.mem.bow, rest, r.S, 26), w, { tint: [0.97, 0.95, 0.97], rows: 12 }); },
     hairBack(r, L) {
-      const H = r.head, cols = r.mem.back.map((c, i) => { const u = i / 3 - 1, x = u * 45, e = 1 - abs(u) * 0.25, rest = [H(x * 0.66, -43 * e, 4), H(x * 0.97, -24, -10), H(x * 1.02, 4, -18), H(x * 1.02, 26, -17), H(x * 1.04, 43, -14)]; return hang(c, rest, r.S, 15); });
-      L.mesh('hairB', L.refine([0, 1, 2, 3, 4].map((j) => cols.map((c) => c[j])), 14, 14), { tint: [0.86, 0.78, 0.79] });
+      const H = r.head, cols = r.mem.back.map((c, i) => { const u = i / 3 - 1, x = u * 45, e = 1 - abs(u) * 0.25, rest = [H(x * 0.7, -43 * e, 4), H(x * 1.02, -24, -10), H(x * 1.02, 4, -18), H(x * 1.02, 26, -17), H(x * 1.04, 43, -14)]; return hang(c, rest, r.S, 15); });
+      L.mesh('hairB', L.refine([0, 1, 2, 3, 4].map((j) => cols.map((c) => c[j])), 14, 14), { tint: [0.9, 0.8, 0.79] });
     },
-    locks(r, L) { const H = r.head; [-1, 1].forEach((s, i) => { const rest = [H(s * 30, 2, -10), H(s * 35, 18, -11), H(s * 36, 33, -11), H(s * 40, 48, -11)]; L.strip('lock', hang(r.mem.lock[i], rest, r.S, 14), 9, { flip: s < 0, tint: [0.9, 0.84, 0.85] }); }); },
-    bun(r, L) { const H = r.head; [-1, 1].forEach((s, i) => { const rest = [H(s * 38, 16, -4), H(s * 39, 32, -4), H(s * 38, 54, -4)]; L.strip('bun', (r.bunP = r.bunP || [])[i] = hang(r.mem.bun[i], rest, r.S, 10), 14.5, { flip: s > 0 }); }); },
-    ribbon(r, L) { const H = r.head, y = r.headYaw; [-1, 1].forEach((s, i) => { const rest = [H(s * 46, 8, 0), H(s * 48, 18, 0), H(s * 49, 28, 0), H(s * 50, 38, 0)]; L.strip('ribbon', hang(r.mem.rib[i], rest, r.S, 13), 10 * (1 - 0.3 * max(0, s * sin(y))), { flip: s > 0 }); }); },
+    bun(r, L) { const H = r.head; [-1, 1].forEach((s, i) => { const rest = [H(s * 38, 15, -4), H(s * 38.5, 31, -4), H(s * 38, 49, -4)]; L.strip('bun', (r.bunP = r.bunP || [])[i] = hang(r.mem.bun[i], rest, r.S, 10), 12.5, { flip: s > 0 }); }); },
+    ribbon(r, L) { const H = r.head, y = r.headYaw; [-1, 1].forEach((s, i) => { const rest = [H(s * 43, 9, 0), H(s * 44.5, 19, 0), H(s * 46.5, 30, 0), H(s * 48.5, 41, 0)]; L.strip('ribbonSide', hang(r.mem.rib[i], rest, r.S, 13), 11 * (1 - 0.3 * max(0, s * sin(y))), { flip: s > 0 }); }); },
     leg(r, L, k) {
       const l = r.legs[k], o = r.legs[k === 'L' ? 'R' : 'L'], flip = k === 'R', al = 1 - ease(l.kneel * 1.6 - 0.4), fk = ease((abs(r.q.bodyYaw) - 0.05) / 0.45) * ease((o.z - l.z) / 50 + 0.5), tint = FAR.map((x) => lerp(1, x, fk)); if (al < 0.01) return;
       L.limbTex('leg', l.j, 13, { k0: 0.05, k1: 0.43, uv: [0, 0, 1, 0.05], flip, alpha: al, tint }); L.limbTex('leg', l.j, 13.8, { k0: 0.4, k1: 1.06, flip, alpha: al, tint });
@@ -256,21 +256,21 @@
     },
     torso(r, L) {
       const B = r.body, b = r.breath, D = r.D; L.patch('torso', (x, y, z) => { const up = clamp((-y - 290) / 50, 0, 1); return B(x * (1 + b * 0.014 * up), y - b * 1.3 * up, z); }, { x: 0, y: D.neckY - 25, w: 63, h: 87, z: L.dome(15, 0) }, { mask: 5 });
-      L.headPatch(r, 'head', { y: -36, w: 72, h: 80 }, { masked: 5, tint: SH, alpha: 0.2 }); // the head shades neck and collar
+      L.headPatch(r, 'head', { y: -34, w: 70, h: 78 }, { masked: 5, tint: [0.88, 0.6, 0.56], alpha: 0.42 }); // the head shades neck and collar
     },
-    armShadow(r, L, k, n, alpha) { const a = r.arms[k]; L.limbTex('arm', a.j.map((p) => [p[0] + 1.5, p[1] + 5]), (u) => slim(0.4 + 0.57 * u), { k0: 0.4, k1: 0.97, fit: true, uv: [0, 0.322, 1, 0.78], flip: k === 'R', masked: n, tint: SH, alpha: 0.2 * alpha }); const w = a.wrist; L.sprite('hand', [w[0] + 1.5, w[1] + 5], 16.5, a.ang - PI / 2, { ay: 0.07, masked: n, tint: SH, alpha: 0.18 * alpha }); },
+    armShadow(r, L, k, n, alpha) { const a = r.arms[k]; L.limbTex('arm', a.j.map((p) => [p[0] + 1.5, p[1] + 5]), (u) => slim(0.4 + 0.57 * u), { k0: 0.4, k1: 0.97, fit: true, uv: [0, 0.322, 1, 0.78], flip: k === 'R', masked: n, tint: SH, alpha: 0.2 * alpha }); const w = a.wrist; L.sprite('handSoft', [w[0] + 1.5, w[1] + 5], 16.5, a.ang - PI / 2, { ay: 0.07, masked: n, tint: SH, alpha: 0.18 * alpha }); },
     head(r, L) {
       const pf = clamp(r.prop.puff || 0, 0, 1), S = r.S, H = r.head;
-      L.headPatch(r, 'head', { y: -44, w: 74.6, h: 80, warp: (x, y, u, v) => [x + Math.sign(x) * 2.6 * pf * Math.exp(-(((v - 0.55) / 0.22) ** 2)) * ease((abs(u) - 0.3) * 3), y] }, { mask: 1 });
+      L.headPatch(r, 'head', { y: -42, w: 72, h: 78, warp: (x, y, u, v) => [x + Math.sign(x) * 2.6 * pf * Math.exp(-(((v - 0.55) / 0.22) ** 2)) * ease((abs(u) - 0.3) * 3), y] }, { mask: 1 });
       // the front hair is one picture whose tips hang on three small chains
       const d = [-1, 0, 1].map((s, i) => { const rest = [H(s * 36, -8, 8), H(s * 38, 18, 8), H(s * 38, 42, 8)], p = hang(r.mem.front[i], rest, S, s ? 9 : 4)[2]; return [p[0] - rest[2][0], p[1] - rest[2][1]]; });
-      const warp = (x, y, u, v) => { const side = ease((abs(u) - 0.3) * 4) * ease((v + 0.25) / 1.1), mid = (1 - ease((abs(u) - 0.25) * 4)) * ease((v + 0.75) / 0.8), q = u < 0 ? d[0] : d[2]; return [x + q[0] * side + d[1][0] * mid, y + q[1] * side + d[1][1] * mid * 0.6]; };
-      L.headPatch(r, 'hairF', { y: -46.5, w: 103, h: 93, lift: 2, warp }, { masked: 1, tint: [0.45, 0.2, 0.2], alpha: 0.24 });
-      for (const s of [-1, 1]) L.paintedEye(r, s, { x: 15.2, y: 9, w: 21, mirror: true, irisW: 11.6, irisAspect: 1.16 });
-      L.paintedMouth(r, { y: 25, closedW: 9.5, openW: 11, oW: 5.5, sadW: 8 });
-      for (const s of [-1, 1]) L.onFace(r, 'blush', s * 20, 18.5, 22, { h: 13, masked: 1, alpha: clamp((r.q.blush - 0.2) * 0.85, 0, 0.75) });
+      const warp = (x, y, u, v) => { const side = ease((abs(u) - 0.3) * 4) * ease((v + 0.25) / 1.1), mid = (1 - ease((abs(u) - 0.25) * 4)) * ease((v + 0.75) / 0.8), q = u < 0 ? d[0] : d[2]; x *= 1 + 0.07 * Math.exp(-(((v + 0.6) / 0.42) ** 2)); return [x + q[0] * side + d[1][0] * mid, y + q[1] * side + d[1][1] * mid * 0.6]; };
+      L.headPatch(r, 'hairF', { y: -48.6, w: 103.4, h: 93, lift: 4, warp }, { masked: 1, tint: [0.9, 0.5, 0.58], alpha: 0.38 });
+      L.paintedMouth(r, { y: 24, closedW: 9, openW: 11, oW: 5.6, sadW: 8 });
+      for (const s of [-1, 1]) L.onFace(r, 'blush', s * 18.6, 20.5, 12.5, { h: 6.9, masked: 1, flip: s > 0, alpha: clamp(r.q.blush * 1.15, 0, 1) });
       L.headPatch(r, 'hairF', { y: -51, w: 104, h: 93, lift: 5, warp });
-      for (const s of [-1, 1]) L.paintedBrow(r, s, { x: 15, y: -7.5, w: 14, alpha: 0.85, mirror: true, tilt: 0.1 });
+      for (const s of [-1, 1]) L.paintedEye(r, s, { x: 14.4, y: 7.6, w: 26.4, parts: { white: 'eyeWhiteFit', lash: 'eyeLashFit' }, irisW: 13.9, irisAspect: 306 / 281, irisY: 1, lookX: 2.4, lookY: 1.3, closedW: 20, closedY: 12, happyW: 20, happyY: 7.5 }); // over the hair, as anime draws them
+      for (const s of [-1, 1]) L.paintedBrow(r, s, { x: 16.8, y: -10.5, w: 16.5, mirror: true });
     },
     // one springy hair: the picture bends round its root
     ahoge(r, L) {
@@ -303,18 +303,21 @@
     },
   };
 
+  // every motion starts and ends on the neutral smile without a jump
+  for (const m of Object.values(motions)) { const f = m.pose; m.pose = (g, t, I, A) => { const n = g.mouth, k = m === motions.wake && t < 1.5 ? 1 : win(t, 0, m.dur, 0.35, 0.45); f(g, t, I, A); g.mouth = max(g.mouth, n * (1 - k)); }; }
+
   Live.register('mikan', {
-    dims: DIM, height: 450, pose, motions,
+    dims: DIM, height: 455, pose, motions,
     init(m, L) {
       const n = (k, o) => Array.from({ length: k }, () => new L.Chain(o));
-      m.dress = new Dress(L); m.bow = new L.Chain({ stiff: 0.09, lift: 0.2 }); m.back = n(7, { stiff: 0.1, lift: 0.3 }); m.lock = n(2, { stiff: 0.08, lift: 0.3 }); m.bun = n(2, { stiff: 0.15, tip: 0.6, lift: 0.3 }); m.rib = n(2, { stiff: 0.08, lift: 0.3 }); m.front = n(3, { stiff: 0.12, lift: 0.25 }); m.aho = new L.Chain({ stiff: 0.13, tip: 0.6, damp: 0.93, lift: 0.4, grav: 0.05 });
+      m.dress = new Dress(L); m.bow = new L.Chain({ stiff: 0.09, lift: 0.2 }); m.back = n(7, { stiff: 0.1, lift: 0.3 }); m.bun = n(2, { stiff: 0.15, tip: 0.6, lift: 0.3 }); m.rib = n(2, { stiff: 0.08, lift: 0.3 }); m.front = n(3, { stiff: 0.12, lift: 0.25 }); m.aho = new L.Chain({ stiff: 0.13, tip: 0.6, damp: 0.93, lift: 0.4, grav: 0.05 });
     },
     draw(ctx, r, L) {
       const fr = { L: ease((r.arms.L.z - 1) / 9), R: ease((r.arms.R.z - 1) / 9) }, P = r.prop, grid = r.mem.dress.update(r), legs = ['L', 'R'].sort((a, b) => r.legs[a].z - r.legs[b].z);
       PROP.stars(r, L, false); PART.hairBack(r, L); PART.bow(r, L); PART.arm(r, L, 'L'); PART.arm(r, L, 'R');
       PART.leg(r, L, legs[0]); PART.leg(r, L, legs[1]);
       r.mem.dress.mesh(L, r, grid, { mask: 4 }); PART.torso(r, L); for (const k of ['L', 'R']) for (const n of [4, 5]) PART.armShadow(r, L, k, n, fr[k]);
-      PART.locks(r, L); PART.bun(r, L); PART.ahoge(r, L); PART.head(r, L); PART.ribbon(r, L);
+      PART.bun(r, L); PART.ahoge(r, L); PART.head(r, L); PART.ribbon(r, L);
       PART.foreArm(r, L, 'L', fr.L); PART.foreArm(r, L, 'R', fr.R); PROP.tray(r, L); PROP.cake(r, L); PART.foreArm(r, L, 'R', fr.R * ease(P.pick || 0) * ease((P.cake || 0) * 2));
       PROP.hearts(r, L); PROP.stars(r, L, true); PROP.effects(ctx, r, L);
       return { special: (P.tray || 0) > 0.5 ? r.trayC : r.head(0, -70, 0) };

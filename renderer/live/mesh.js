@@ -67,7 +67,7 @@
     const sh = (ty, src) => { const s = gl.createShader(ty); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
     prog = gl.createProgram();
     gl.attachShader(prog, sh(gl.VERTEX_SHADER, 'attribute vec2 p;attribute vec2 t;attribute vec4 c;uniform vec2 s;uniform vec3 m0;uniform vec3 m1;varying vec2 u;varying vec4 k;void main(){u=t;k=c;vec3 q=vec3(p,1.);vec2 z=vec2(dot(m0,q),dot(m1,q))/s*2.-1.;gl_Position=vec4(z.x,-z.y,0.,1.);}'));
-    gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, 'precision mediump float;varying vec2 u;varying vec4 k;uniform sampler2D x;uniform float cut;void main(){vec4 q=texture2D(x,u);if(q.a<cut)discard;gl_FragColor=vec4(q.rgb*k.rgb,q.a)*k.a;}'));
+    gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, 'precision mediump float;varying vec2 u;varying vec4 k;uniform sampler2D x;uniform float cut;void main(){vec4 q=texture2D(x,u,-0.6);if(q.a<cut)discard;gl_FragColor=vec4(q.rgb*k.rgb,q.a)*k.a;}'));
     gl.linkProgram(prog); gl.useProgram(prog); loc = { p: gl.getAttribLocation(prog, 'p'), t: gl.getAttribLocation(prog, 't'), c: gl.getAttribLocation(prog, 'c'), s: gl.getUniformLocation(prog, 's'), m0: gl.getUniformLocation(prog, 'm0'), m1: gl.getUniformLocation(prog, 'm1'), cut: gl.getUniformLocation(prog, 'cut') };
     vbo = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
     for (const [a, n, off] of [[loc.p, 2, 0], [loc.t, 2, 8], [loc.c, 4, 16]]) { gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, n, gl.FLOAT, false, 32, off); }

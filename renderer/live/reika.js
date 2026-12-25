@@ -12,12 +12,16 @@
   const prop = (g, n, v) => { g.prop[n] = v; };
   const seated = (I) => I.support && !['drag', 'fall', 'walk'].includes(I.st);
 
+  // the head is drawn a little larger than life (anime proportions), growing upwards from the chin
+  const HEAD = 1.12;
+  function bigHead(r) { const h = r.head; r.head = (x, y, z) => h(x * HEAD, (y - 30) * HEAD + 30, (z || 0) * HEAD); r.face = (x, y, dz) => r.head(x, y, r.faceZ(x, y) + (dz || 0)); return r; }
+
   // ---------------------------------------------------------------- reaching: two-bone IK that returns arm angles
   // at(rig) -> [x, y, z] as drawn: where the FINGERTIPS go. o.ha = screen angle of the hand (0 right, PI/2 down), o.hl = length wrist..touch point,
   // o.pole = where the elbow points, k = amount. The wrist bend goes to prop bL / bR.
   function reach(g, S, at, k, o) {
     if (k < 0.001) return;
-    const rig = L.solve(D, g), s = S === 'L' ? -1 : 1, T = at(rig), hl = o.hl === undefined ? 33 : o.hl, z = T[2] || 0, wx = T[0] - cos(o.ha) * hl, wy = T[1] - sin(o.ha) * hl, w = [wx, wy - z * 0.26, z];
+    const rig = bigHead(L.solve(D, g)), s = S === 'L' ? -1 : 1, T = at(rig), hl = o.hl === undefined ? 33 : o.hl, z = T[2] || 0, wx = T[0] - cos(o.ha) * hl, wy = T[1] - sin(o.ha) * hl, w = [wx, wy - z * 0.26, z];
     const sh = rig.body3(s * D.shoulderW, D.shoulderY, 0), v = w.map((x, i) => x - sh[i]), len = hypot(...v) || 1, u = v.map((x) => x / len);
     const A = D.upperArm, B = D.foreArm, d = clamp(len, 16, A + B - 1.5), ca = clamp((A * A + d * d - B * B) / (2 * A * d), -1, 1), sa = Math.sqrt(1 - ca * ca);
     const p0 = o.pole || [s, 0.7, -0.15], dt = p0[0] * u[0] + p0[1] * u[1] + p0[2] * u[2], p1 = p0.map((x, i) => x - u[i] * dt), pl = hypot(...p1) || 1, p = p1.map((x) => x / pl);
@@ -236,7 +240,7 @@
           const t = r.body3(sx * w, D.hipY + d, cz * w * 0.45), bl = ease((d + 14) / 36); x = lerp(t[0], x, bl); y = lerp(t[1], y, bl); z = lerp(t[2], z, bl);
           x += trail * k * k * 26;
           const over = max(0, y + 2) * floor, sp = 34 * tanh(over / 34); y -= over; x += sx * sp; z += cz * sp * 0.6;
-          if (pool > 0.001) { const R = tab(POOLR, k), px = q.sway + sx * R * (1 - 0.17 * max(0, (j - 5) / 3) ** 2 * abs(sx) ** 5) + q.lean * 20 * (1 - k), py = -waistH * tab(POOLH, k), pz = cz * tab(POOLZ, k) + 26 * k ** 8 * abs(sx) ** 3; x = lerp(x, px, pool); y = lerp(y, py, pool); z = lerp(z, pz, pool); }
+          if (pool > 0.001) { const R = tab(POOLR, k), px = q.sway + sx * R * (1 - 0.3 * max(0, (j - 5) / 3) ** 1.5 * abs(sx) ** 4) + q.lean * 20 * (1 - k), py = -waistH * tab(POOLH, k), pz = cz * tab(POOLZ, k) + 26 * k ** 8 * abs(sx) ** 3; x = lerp(x, px, pool); y = lerp(y, py, pool); z = lerp(z, pz, pool); }
           rest.push(r.proj([x, y, z]));
         }
         return swing(ch, rest, S, 0.4, 0.75);
@@ -248,7 +252,7 @@
   const M = { neck: 6, head: 1, torso: 4, gown: 5 };
   function init(m) {
     m.gown = new Gown(); m.back = Array.from({ length: 7 }, (_, i) => new L.Chain({ stiff: 0.085, tip: 0.4, lift: 0.09, seed: i * 0.3 }));
-    m.strand = [0, 1, 2].map((i) => new L.Chain({ stiff: 0.2, tip: 0.6, grav: 0.02, wind: 0.5, lift: 0.02, seed: 9 + i }));
+    m.bang = [0, 1].map((i) => new L.Chain({ stiff: 0.2, tip: 0.6, grav: 0.025, wind: 0.5, lift: 0.02, seed: 9 + i }));
     m.front = Array.from({ length: 13 }, (_, i) => new L.Chain({ stiff: 0.12, tip: 0.45, lift: 0.05, seed: 4 + i * 0.2 })); m.lock = [0, 1, 2].map((i) => new L.Chain({ stiff: 0.09 - i * 0.015, tip: 0.45, lift: 0.07, seed: 7 + i * 1.7 }));
     m.ear = [0, 1].map((i) => new L.Chain({ stiff: 0.16, lift: 0.02, grav: 0.035, wind: 0.35, seed: i + 1 })); m.pend = new L.Chain({ stiff: 0.16, lift: 0.02, grav: 0.03, wind: 0.35, seed: 5 });
   }
@@ -258,14 +262,14 @@
   const hang = (r, x, y, z, pts) => { const a = r.head(x, y, z); return [a, ...pts.map(([dx, dy, dz], i) => { const h = r.head(x + dx, y + dy, (z || 0) + (dz || 0)), k = 0.35 + 0.45 * ((i + 1) / pts.length); return [lerp(h[0], a[0] + dx, k), lerp(h[1], a[1] + dy, k)]; })]; };
 
   function drawBackHair(r) {
-    L.headPatch(r, 'faceShade', { y: -37, w: 74, h: 78, curve: 0 }, { tint: [0.3, 0.2, 0.32] }); // dark hair behind the face: no gap when she turns
+    L.headPatch(r, 'headShade', { y: -30, w: 70, h: 71, curve: 0, cols: 6, rows: 8 }, { tint: [0.33, 0.06, 0.18] }); // dark hair behind the face: no gap when she turns
     const cols = r.mem.back.map((c, i) => { const x = (i - 3) * 15.5; return swing(c, hang(r, x * 0.98, -32, -10, [[x * 0.05, 22, 0], [x * 0.04, 46, 0], [x * 0.03, 72, 2], [x * 0.03, 98, 4]]), r.S); });
-    L.mesh('hairB', L.refine([0, 1, 2, 3, 4].map((j) => cols.map((c) => c[j])), 14, 14), { tint: [0.8, 0.74, 0.78] });
+    L.mesh('hairB', L.refine([0, 1, 2, 3, 4].map((j) => cols.map((c) => c[j])), 12, 12), { tint: [0.9, 0.86, 0.9] });
   }
   function drawShoe(r, S) { const l = r.legs[S], a = Math.atan2(l.toe[1] - l.ankle[1], l.toe[0] - l.ankle[0]) - PI / 2; L.limbTex('arm', l.j, 4, { k0: 0.7, k1: 0.98, uv: [0, 0.02, 1, 0.16] }); L.sprite('shoe', l.ankle, 16, a * 0.8, { h: 40, ax: 0.5, ay: 0.3, flip: S === 'R' }); }
   function drawNeck(r) { // soft shadow of the jaw falls on it
     const a = r.body(0, -362, 1), b = r.head(0, 12, 4); L.strip('neck', [b, mid(b, a, 0.5), a], (k) => lerp(10.4, 11, k), { rows: 8, mask: M.neck });
-    L.headPatch(r, 'faceShade', { ...FACE, x: 1.5, y: FACE.y + 7.5 }, { masked: M.neck, alpha: 0.6 });
+    L.headPatch(r, 'headShade', { ...FACE, x: 2, y: FACE.y + 6.5, cols: 8, rows: 8 }, { masked: M.neck, alpha: 0.9 }); L.strip('neckLine', [b, mid(b, a, 0.5), a], (k) => lerp(10.4, 11, k), { rows: 8 });
   }
   function shoulderTurn(r) { // the cap sleeves are part of the torso picture: they turn with the upper arm
     return ['L', 'R'].map((S) => { const a = r.arms[S], q = r.q, s = a.s, dx = (a.elbow[0] - a.shoulder[0]) * s, dy = a.elbow[1] - a.shoulder[1]; let an = Math.atan2(dx, dy); if (an < -1.2) an += 2 * PI; return { p: a.shoulder, s, an: -s * clamp(1.5 * tanh((an - 0.16) / 1.5), -0.35, 1.5) }; });
@@ -276,18 +280,21 @@
       const up = clamp((-y - 306) / 45, 0, 1), p = r.body(x * (1 + br * 0.012 * up) * (1 - 0.32 * ease((y + 308) / 16)), y - br * 1.1 * up, z), t = T[x < 0 ? 0 : 1], w = ease((abs(x) - 28) / 11) * ease((-y - 332) / 15); if (w <= 0) return p;
       const an = t.an * w, dx = p[0] - t.p[0], dy = p[1] - t.p[1], c = cos(an), s = sin(an); return [t.p[0] + dx * c - dy * s, t.p[1] + dx * s + dy * c, p[2]];
     };
-    L.patch('torso', P, { x: 0, y: -380, w: 100, h: 92, z: (u, v) => TZ(-380 + (v + 1) * 46) * Math.sqrt(max(0, 1 - u * u * 0.98)), cols: 26, rows: 18 }, { uv: [0, 0, 1, 0.77], mask: M.torso });
+    L.patch('torso', P, { x: 0, y: -380, w: 100, h: 92, z: (u, v) => TZ(-380 + (v + 1) * 46) * Math.sqrt(max(0, 1 - u * u * 0.98)), cols: 22, rows: 14 }, { uv: [0, 0, 1, 0.77], mask: M.torso });
   }
   function drawGown(r) {
-    const g = r.mem.gown.update(r, r.S), G = L.refine(g[0].map((_, j) => g.map((c) => c[j])), 24, 22); L.mesh('skirt', G, { fit: 'grow', mask: M.gown });
-    const sit = clamp(r.q.sit, 0, 1); if (sit > 0.01) for (let i = 0; i < 5; i++) { const a = 13 + i, b = 24; L.mesh('skirt', G.slice(a, b + 1), { fit: 'grow', uv: [0, a / 24, 1, 1], tint: [0.32, 0.22, 0.26], alpha: 0.085 * sit }); } // the cloth below the knees is in shade
+    const g = r.mem.gown.update(r, r.S), G = L.refine(g[0].map((_, j) => g.map((c) => c[j])), 24, 16); L.mesh('skirt', G, { fit: 'grow', mask: M.gown });
+    const sit = clamp(r.q.sit, 0, 1); if (sit > 0.01) { // shade under the knees: one flat tone with a cel edge that follows the folds
+      const C = G[0].length, edge = (c) => 12.6 + 3.2 * abs(sin(c * 0.62 + 0.5)) + (c % 2) * 0.5, at = (c, f) => { const i = min(23, Math.floor(f)); return mid(G[i][c], G[i + 1][c], f - i); };
+      L.mesh('headShade', [0, 1, 2, 3, 4, 5, 6, 7, 8].map((k) => Array.from({ length: C }, (_, c) => at(c, lerp(edge(c), 23.99, k / 8)))), { uv: [0.4, 0.4, 0.6, 0.6], tint: [0.34, 0.02, 0.12], alpha: 0.3 * sit, masked: M.gown });
+    }
   }
   function drawNecklace(r) {
     const c = swing(r.mem.pend, [r.body(0, -372, 6), r.body(0, -364, 8), r.body(0, -354, 12)], r.S), g = [];
     for (let j = 0; j <= 6; j++) { const v = j / 6, f = v * 2, i = min(1, Math.floor(f)), p = mid(c[i], c[i + 1], f - i), e = r.body(0, -372 + v * 18, lerp(6, 12, v)), row = []; for (let n = 0; n <= 6; n++) { const u = n / 6 * 2 - 1, q = r.body(u * 11, -373.5 + v * 22, lerp(6, 12, v) - 4 * u * u); row.push([q[0] + (p[0] - e[0]) * v * v, q[1] + (p[1] - e[1]) * v * v]); } g.push(row); }
     L.mesh('necklace', g);
   }
-  const HANDS = { relax: ['handR', 16.5, 0.07, 1], open: ['handOpenR', 29, 0.27, 1], fist: ['handFistR', 17, 0.34, 1], point: ['handPointR', 16.5, 0.3, 1], hold: ['handHoldR', 16, 0.3, 1] };
+  const HANDS = { relax: ['hand', 16.5, 0.07, 1], open: ['handOpen', 29, 0.27, 1], fist: ['handFist', 17, 0.34, 1], point: ['handPoint', 16.5, 0.3, 1], hold: ['handHold', 16, 0.3, 1] };
   function drawHand(r, S, al, tint) {
     const arm = r.arms[S], W = r.handW[S], an = arm.ang + (r.prop['b' + S] || 0) - PI / 2; let best = 'relax', b = -1; for (const n in W) if (HANDS[n] && W[n] > b) { b = W[n]; best = n; }
     for (const n of Object.keys(W).sort((a, c) => (a === best) - (c === best))) if (W[n] > 0.01 && HANDS[n]) { const [part, w, ay] = HANDS[n]; L.sprite(part, arm.wrist, w, an, { ay, flip: S === 'R', alpha: min(1, W[n] * 2) * al, tint }); }
@@ -297,8 +304,8 @@
   function bone(a, b, v0, v1, capA, capB, from, o) {
     const len = hypot(b[0] - a[0], b[1] - a[1]) || 0.01, d = [(b[0] - a[0]) / len, (b[1] - a[1]) / len], n = [d[1], -d[0]], row = (x, y, w) => [-1, -0.34, 0.34, 1].map((q) => [x - n[0] * w * q, y - n[1] * w * q]), W = (v) => tab(ARMW, v), g = [];
     for (let i = 0; i <= 10; i++) { const k = lerp(from, 1, i / 10); g.push(row(lerp(a[0], b[0], k), lerp(a[1], b[1], k), W(lerp(v0, v1, k)))); }
-    L.mesh('armR', g, { uv: [0, lerp(v0, v1, from), 1, v1], fit: true, ...o });
-    const cap = (p, sg, v) => { const w = W(v), q = []; for (let i = 0; i <= 6; i++) { const t = (i / 6) * PI * 0.5, e = sg * w * sin(t) * 0.98 - sg * 0.6; q.push(row(p[0] + d[0] * e, p[1] + d[1] * e, max(0.05, w * cos(t)))); } if (sg < 0) q.reverse(); L.mesh('armR', q, { uv: [0, v - 0.01, 1, v + 0.01], fit: true, ...o }); };
+    L.mesh('arm', g, { uv: [0, lerp(v0, v1, from), 1, v1], fit: true, ...o });
+    const cap = (p, sg, v) => { const w = W(v), q = []; for (let i = 0; i <= 6; i++) { const t = (i / 6) * PI * 0.5, e = sg * w * sin(t) * 0.98 - sg * 0.6; q.push(row(p[0] + d[0] * e, p[1] + d[1] * e, max(0.05, w * cos(t)))); } if (sg < 0) q.reverse(); L.mesh('arm', q, { uv: [0, v - 0.01, 1, v + 0.01], fit: true, ...o }); };
     if (capA) cap(a, -1, v0); if (capB) cap(b, 1, v1);
   }
   // from: 0 = whole arm (under the bolero), otherwise how much of the upper arm to leave out (drawn over the body from the sleeve opening on)
@@ -307,27 +314,27 @@
     let fold = Math.atan2(c[1] - b[1], c[0] - b[0]) - Math.atan2(b[1] - a[1], b[0] - a[0]); fold = abs(Math.atan2(sin(fold), cos(fold)));
     const soft = 1 - ease((fold - 1.55) / 0.35), sharp = ease((fold - 1.15) / 0.35), k0 = from ? from / 2 : -0.03; // a gentle bend is one curved strip
     if (!over) hand();
-    if (soft > 0) L.limbTex('armR', r.arms[S].j, (k) => tab(ARMW, lerp(max(0, k0), 1, k)), { k0, k1: 1.03, uv: [0, max(0, k0), 1, 1], fit: true, ...o, alpha: al * soft });
+    if (soft > 0) L.limbTex('arm', r.arms[S].j, (k) => tab(ARMW, lerp(max(0, k0), 1, k)), { k0, k1: 1.03, uv: [0, max(0, k0), 1, 1], fit: true, ...o, alpha: al * soft });
     if (sharp > 0) { const q = { ...o, alpha: al * sharp }; bone(a, b, 0.02, 0.5, !from, true, from, q); bone(b, mid(b, c, 1.04), 0.5, 1, true, false, 0, q); }
     if (over) hand();
   }
-  // Face proportions follow the reference painting; FW = face width at the eyes, EY = eye line.
-  const FW = 39, EY = -0.2, FACE = { y: EY - 380 * FW / 440, w: 540 * FW / 440, h: 724 * FW / 440 }, EYES = { white: 'faceWhite', lash: 'faceLash', iris: 'faceIris' };
-  function mouth(r) { // one corner a little higher: a knowing smile. She speaks and sings with the same painted lips
-    const q = r.q, m = clamp(q.mouth, 0, 1), y = EY + 19.2, op = ease((m - 0.05) / 0.16), sad = ease(-q.form * 3 + 0.1), a = -0.07 * (1 - sad), t = [1.06, 1.12, 1.04], w = 13.8 * (1 + clamp(q.form, 0, 1) * 0.1), F = (n, x, yy, ww, o) => L.onFace(r, n, x, yy, ww, { a, tint: t, ...o });
-    if (op < 1) { F('mouthSmile', -0.2, y, w, { alpha: (1 - op) * (1 - sad) }); F('mouthSad', 0, y + 0.4, 11.6, { alpha: (1 - op) * sad }); }
-    if (op > 0) { const k = 0.35 + 0.65 * m, h = 13.4 * 314 / 536, h2 = 7 * 289 / 250; F('mouthOpen', 0, y + h * k / 2 - h * 0.2, 13.4 * (0.9 + 0.1 * m), { h, sy: k, alpha: op * (1 - sad) }); F('mouthO', 0, y + h2 * k / 2 - h2 * 0.22, 7, { h: h2, sy: k, alpha: op * sad }); }
+  // Anime face: FW = face width at the eyes, EY = eye line. Large eyes, small mouth.
+  const FW = 38, EY = 2.4, FACE = { y: -24.6, w: FW / 0.89, h: 54.8 };
+  function mouth(r) { // one corner a little higher: a knowing smile
+    const q = r.q, m = clamp(q.mouth, 0, 1), y = 21, op = ease((m - 0.05) / 0.16), sad = ease(-q.form * 3 + 0.1), a = -0.06 * (1 - sad), F = (n, x, yy, ww, o) => L.onFace(r, n, x, yy, ww, { a, ...o });
+    if (op < 1) { F('mouthSmile', 0, y, 10.4 * (1 + clamp(q.form, 0, 1) * 0.1), { alpha: (1 - op) * (1 - sad) }); F('mouthSad', 0, y + 0.3, 8.8, { alpha: (1 - op) * sad }); }
+    if (op > 0) { const k = 0.35 + 0.65 * m, w1 = 10.2, w2 = 4.6, h = w1 * 223 / 377, h2 = w2 * 176 / 129; F('mouthOpen', 0, y + h * k / 2 - h * 0.25, w1 * (0.9 + 0.1 * m), { h, sy: k, alpha: op * (1 - sad) }); F('mouthO', 0, y + h2 * k / 2 - h2 * 0.25, w2, { h: h2, sy: k, alpha: op * sad }); }
   }
   function drawFace(r) {
-    L.headPatch(r, 'face', FACE, { mask: M.head });
-    frontHair(r, 'hairShade', { masked: M.head, alpha: 0.5 }, 1.8, 2);
-    for (const s of [-1, 1]) L.paintedEye(r, s, { x: 11.1, y: EY - 0.2, w: 22.6, h: 9.7, mirror: true, irisW: 7.1, irisAspect: 1.1, irisY: 0.05, tilt: -0.05, lookX: 2.1, lookY: 0.6, maxOpen: 0.92, closedW: 17.5, closedY: EY + 1.8, happyW: 16.5, happyY: EY + 0.4, parts: EYES });
-    L.onFace(r, 'faceIris', 16.4, EY + 5.1, 0.62, { h: 0.62, n: 1, tint: [0.5, 0.2, 0.2] }); // beauty mark
+    L.headPatch(r, 'head', FACE, { mask: M.head });
+    frontHair(r, 'hairShade', { masked: M.head, alpha: 0.85 }, 1.2, 1.8);
+    for (const s of [-1, 1]) L.paintedEye(r, s, { x: 10.1, y: EY, w: 23, h: 11.8, tilt: -0.05, irisW: 9.7, irisAspect: 1.08, irisY: 0.5, lookX: 1.7, lookY: 0.7, maxOpen: 0.86, closedW: 17.5, closedY: EY + 2.4, happyW: 15.5, happyY: EY + 1.2, parts: { white: 'eyeWhiteC', lash: 'eyeLashC' } });
+    L.onFace(r, 'iris', 14.6, EY + 7.4, 1.1, { h: 1.1, n: 2, tint: [0.25, 0.1, 0.12] }); // beauty mark
     mouth(r);
   }
-  const drawBrows = (r) => { for (const s of [-1, 1]) L.paintedBrow(r, s, { part: 'faceBrow', x: 11, y: EY - 6.3 - (s > 0 ? (r.prop.browR || 0) * 1.1 : 0), w: 15.8, lift: 2.2, tilt: -0.04, alpha: 0.94 }); };
+  const drawBrows = (r) => { const q = r.q; for (const s of [-1, 1]) L.onFace(r, 'brow', s * (10.4 - q.browForm * 0.8), EY - 7.8 - q.brow * 2 - (s > 0 ? (r.prop.browR || 0) * 1.1 : 0), 14.6, { h: 4.3, a: s * (0.17 - q.browForm * 0.26), flip: s < 0, tint: [0.55, 0.5, 0.6] }); };
   // columns: where a pixel column of the front hair picture goes, per row; the parting opens wider towards the eyes. rows: raised hairline
-  const HX = [0, 140, 281, 370, 465, 560, 669], HTOP = [-47, -27, -9.5, 1.5, 12.5, 24, 38], HEYE = [-48, -33, -18.5, -1, 18.2, 27, 38], HV = [0, 0.1, 0.25, 0.36, 0.5, 1], HY = [-43, -34.5, -22.5, -11.5, 5, 61], at = (X, Y, x) => { let i = 0; while (i < X.length - 2 && x > X[i + 1]) i++; return lerp(Y[i], Y[i + 1], (x - X[i]) / (X[i + 1] - X[i])); };
+  const HX = [0, 140, 281, 370, 465, 560, 669], HTOP = [-46, -27, -9, 1.5, 11.5, 23, 37], HEYE = [-46, -32, -17.6, -1, 17.4, 26, 37], HV = [0, 0.1, 0.25, 0.36, 0.5, 1], HY = [-41.5, -32.5, -19.8, -9.5, 6, 61], at = (X, Y, x) => { let i = 0; while (i < X.length - 2 && x > X[i + 1]) i++; return lerp(Y[i], Y[i + 1], (x - X[i]) / (X[i + 1] - X[i])); };
   const HCOL = 12, HROW = 10, HPIN = 4;
   function frontGrid(r) { // upper part lies on the skull, the long sides hang on chains
     const Z = (x, y) => r.faceZ(x, y) + 4, pos = (i, j) => { const v = j / HROW, px = i / HCOL * 669, k = ease((v - 0.2) / 0.28); return [lerp(at(HX, HTOP, px), at(HX, HEYE, px), k), at(HV, HY, v)]; };
@@ -337,16 +344,16 @@
       return [...out, ...swing(c, hang(r, x0, y0, Z(x0, y0), off), r.S)];
     }); return Array.from({ length: HROW + 1 }, (_, j) => cols.map((c) => c[j]));
   }
-  function frontHair(r, name, o, dx, dy) { if (!r.fg) r.fg = L.refine(frontGrid(r), 18, 20); L.mesh(name, dy ? r.fg.map((row) => row.map((p) => [p[0] + dx, p[1] + dy])) : r.fg, o); }
-  function drawStrands(r) { // two fine loose hairs across the forehead
-    [[[-9.6, -23], [-8, -13], [-4.4, -4.5], [-3.6, 1.2], [-6, 5.6]], [[-10.4, -21], [-11.8, -12], [-14.6, -5], [-18.5, 0]], [[16.8, -10], [17.6, -4], [19.2, 2], [22, 8]]].forEach((p, i) => { const pts = p.map(([x, y]) => r.face(x, y, 3)); L.strip('strand', swing(r.mem.strand[i], pts.map((a) => [a[0], a[1]]), r.S), [0.42, 0.4, 0.4][i], { rows: 16 }); });
+  function frontHair(r, name, o, dx, dy) { if (!r.fg) r.fg = L.refine(frontGrid(r), 16, 18); L.mesh(name, dy ? r.fg.map((row) => row.map((p) => [p[0] + dx, p[1] + dy])) : r.fg, o); }
+  function drawBangs(r) { // slim painted locks that sweep from the parting over the temples
+    [[[-6, -26], [-7.5, -16], [-11.5, -7], [-17, 0], [-21.5, 5]], [[11, -23], [15.5, -14], [18, -5], [21.5, 3]]].forEach((p, i) => { const pts = p.map(([x, y]) => r.face(x, y, 4)); L.strip('lock2', swing(r.mem.bang[i], pts.map((a) => [a[0], a[1]]), r.S), (k) => [3.4, 2.2][i] * (0.35 + 0.65 * ease(k * 4)) * (1 - k ** 2.6), { rows: 18, flip: i > 0, uv: [0, 0, 1, 0.42] }); });
   }
   function drawLocks(r) { // the swept hair that falls in front of her shoulder
     const m = r.mem, a = swing(m.lock[0], hang(r, -30, 4, 6, [[-6, 20], [-3, 42], [2, 64], [0, 86]]), r.S), b = swing(m.lock[1], hang(r, -24, 14, 8, [[-1, 20], [3, 42], [7, 62], [5, 82]]), r.S), c = swing(m.lock[2], hang(r, 30, 6, 4, [[4, 18], [2, 38], [6, 58]]), r.S);
-    L.strip('lock2', c, 8, { tint: [0.9, 0.86, 0.88], flip: true }); L.strip('lock2', b, 9, { tint: [0.86, 0.8, 0.84] }); L.strip('lock', a, 17);
+    L.strip('lock2', c, 8, { flip: true }); L.strip('lock2', b, 9, { tint: [0.92, 0.88, 0.92] }); L.strip('lock', a, 17);
   }
   function drawMess(r) { const k = r.prop.mess || 0; if (k < 0.01) return; [[1, 21, 8, 6.5], [-5, 15, 5, 5], [9, 17, 3, 5]].forEach(([x, ex, h, w]) => { const p = [[x, -31], [x + ex * 0.15, -34 - h * k], [x + ex * 0.65, -35 - h * 1.1 * k], [x + ex, -33 - h * 0.35 * k]].map(([X, Y]) => r.head(X, Y, 6)); L.strip('lock2', p, w * k, { uv: [0, 0.5, 1, 1], alpha: min(1, k * 2), flip: ex < 0 }); }); }
-  function drawEarrings(r) { [-1, 1].forEach((s, i) => { const p = swing(r.mem.ear[i], [r.head(s * 21, 11, -2), r.head(s * 21, 18, -2), r.head(s * 21, 26, -2)], r.S); L.strip('earring', p, 3.3, { rows: 6, alpha: ease((0.42 - r.headYaw * s) / 0.22) }); }); }
+  function drawEarrings(r) { [-1, 1].forEach((s, i) => { const p = swing(r.mem.ear[i], [r.head(s * 20, 11.5, 3), r.head(s * 20, 18.5, 3), r.head(s * 20, 26.5, 3)], r.S); L.strip('earring', p, 3.8, { rows: 6, alpha: ease((0.42 - r.headYaw * s) / 0.22) }); }); }
   function drawMic(r) {
     const k = r.prop.mic || 0; if (k < 0.01) return; const q = mic(r.pelvis[1], r.prop.tilt, ease(k)), al = min(1, k * 1.8), top = q.at(1 - 24 / q.h), n = [cos(q.a), sin(q.a)], row = (p, w) => [[p[0] - n[0] * w, p[1] - n[1] * w], [p[0] + n[0] * w, p[1] + n[1] * w]], base = q.at(26 / q.h);
     L.mesh('micStand', [row(top, 17), row(base, 17)], { uv: [0, 0, 1, 0.8], alpha: al }); L.mesh('micStand', [row(base, 17), row(q.foot, 17)], { uv: [0, 0.8, 1, 1], alpha: al });
@@ -356,14 +363,15 @@
   function drawDizzy(ctx, r) { const k = r.prop.dizzy || 0; if (k < 0.01) return; L.flush(ctx); ctx.save(); ctx.globalAlpha = min(1, k); for (let i = 0; i < 4; i++) { const a = r.t * 4 + i * PI / 2, p = r.head(cos(a) * 34, -46 + sin(a) * 8, 0), z = 3.6 + sin(a); ctx.beginPath(); for (let j = 0; j < 8; j++) { const u = j * PI / 4, q = j % 2 ? z * 0.4 : z * 1.5; ctx.lineTo(p[0] + cos(u) * q, p[1] + sin(u) * q); } ctx.closePath(); L.ink(ctx, '#f3cf6e', '#8a5a20', 0.8); } ctx.restore(); }
 
   function draw(ctx, r) {
+    bigHead(r);
     const { arms, legs } = r, z = (S) => ease((arms[S].z + 2) / 14); // an arm passing in front of the body crossfades instead of switching
-    const up = (S) => max(S === 'L' ? r.prop.grip || 0 : 0, ease((r.neck[1] + 50 - arms[S].wrist[1]) / 24)), far = (S) => { const k = 1 - 0.28 * clamp(-arms[S].z / 40, 0, 1); return [k, k, k]; };
+    const up = (S) => max(S === 'L' ? r.prop.grip || 0 : 0, ease((r.neck[1] + 50 - arms[S].wrist[1]) / 24)), far = (S) => { const k = 1 - 0.14 * clamp(-arms[S].z / 40, 0, 1); return [k, k, k]; };
     drawBackHair(r);
     for (const S of ['L', 'R'].sort((a, b) => legs[a].z - legs[b].z)) drawShoe(r, S);
     for (const S of ['L', 'R']) drawArm(r, S, 0, 1, far(S));
     drawNeck(r); drawTorso(r); drawGown(r); drawNecklace(r);
     for (const S of ['L', 'R']) drawArm(r, S, 0.34, z(S));
-    drawFace(r); drawEarrings(r); drawLocks(r); frontHair(r, 'hairF', {}); drawBrows(r); drawStrands(r); drawMess(r); drawMic(r);
+    drawFace(r); drawLocks(r); frontHair(r, 'hairF', {}); drawEarrings(r); drawBangs(r); drawBrows(r); drawMess(r); drawMic(r);
     for (const S of ['L', 'R']) drawArm(r, S, 0.34, z(S) * up(S));
     drawNotes(r); drawDizzy(ctx, r);
     return { special: r.head(-30, -14, 0) };

@@ -35,7 +35,7 @@
   // ================================================================ building blocks
   function handsTogether(g, k, y = 0.9, z = 30) { onBody(g, 'R', 0.5, y + 0.03, z, k); onBody(g, 'L', -0.44, y, z + 3, k); }
   const inLap = (g, k) => { onBody(g, 'R', 0.52, 0.86, 36, k); onBody(g, 'L', -0.46, 0.83, 40, k); };
-  function toGlasses(g, S, k, dy = 0) { const s = S === 'L' ? -1 : 1; onFace(g, S, s * 0.8, 0.2 + dy / DD.headH, 34, k, FINGER - 1, [0.75, 0.8, 0.1]); if (k > 0.4) g.hands[S] = 'point'; }
+  function toGlasses(g, S, k, dy = 0) { const s = S === 'L' ? -1 : 1; onFace(g, S, s * 0.8, 0.2 + dy / DD.headH, 34, k, FINGER - 1, [0.75, 0.8, 0.1]); if (k > 0.4) g.hands[S] = 'hold'; }
   const eyes = (g, v, k = 1) => { g.eyeL = lerp(g.eyeL, v, k); g.eyeR = lerp(g.eyeR, v, k); };
   const add = (g, o, k) => { for (const n in o) g[n] += o[n] * k; };
   const set = (g, o, k) => { for (const n in o) g[n] = lerp(g[n], o[n], k); };
@@ -68,7 +68,7 @@
       Live.leg(g, 'L', 0.2 + q * 0.03 + d * 0.1, 0.46 + q * 0.05, 0.0); Live.leg(g, 'R', 0.32 - q * 0.03 + d * 0.1, 0.66 - q * 0.05, 0.0);
       g.yaw = -0.12; g.pitch = 0.1; g.roll = -0.04 - d * 0.25; g.bodyPitch = 0.05; g.lookX = -0.35; g.lookY = 0.45;
       g.wide = fall ? 0.7 : 0.35; g.brow = 0.35; g.browForm = -0.85; g.form = -0.35; g.mouth = max(I.talk || 0, fall ? 0.22 : 0.04); g.blush = 0.5; eyes(g, hi ? 0.12 : 1);
-      toGlasses(g, 'R', 1); if (hi) toGlasses(g, 'L', 1); else { onBody(g, 'L', 0.0, 0.5, 34, 1); g.hands.L = 'fist'; }
+      toGlasses(g, 'R', 1); if (hi) { toGlasses(g, 'L', 1); g.hands.L = g.hands.R = 'hold'; } else { onBody(g, 'L', 0.0, 0.5, 34, 1); g.hands.L = 'fist'; }
     } else if (st === 'land') {
       const k = env(I.stT, I.high ? 1.1 : 0.6, 0.06, 0.45) * (I.high ? 1.5 : 0.62);
       if (!seated) { Live.leg(g, 'L', 0.75 * k, 1.35 * k, 0.03); Live.leg(g, 'R', 0.75 * k, 1.35 * k, 0.03); g.bodyPitch = 0.2 * k; }
@@ -100,7 +100,7 @@
       const st = win(t, 0, 0.7, 0.12, 0.4), h = win(t, 0.18, 2.95, 0.42, 0.6), aw = win(t, 0.4, 1.75, 0.35, 0.4), pk = win(t, 1.6, 2.8, 0.35, 0.45);
       add(g, { rise: 2.5, brow: 0.7, wide: 0.7, pitch: -0.05 }, st); eyes(g, 1.08, st);
       add(g, { roll: -0.05, pitch: 0.07, blush: 0.65, browForm: -0.55 }, h); set(g, { yaw: -0.34, lookX: -0.8, lookY: 0.4 }, aw); set(g, { yaw: -0.1, lookX: 0.35, lookY: -0.05 }, pk); add(g, { form: 0.5 }, pk);
-      onFace(g, 'R', 0.02, 0.62, 38, h, 21, [0.85, 0.7, 0]); if (h > 0.4) g.hands.R = 'fist'; onBody(g, 'L', 0.1, 0.62, 33, h);
+      onFace(g, 'R', 0.02, 0.62, 38, h, 21, [1, 0.3, 0]); if (h > 0.4) g.hands.R = 'fist'; onBody(g, 'L', 0.1, 0.62, 33, h);
     } },
     // while speaking: one palm opens a little, returns to the other hand
     talk1: { dur: 3, pose(g, t) {
@@ -160,7 +160,7 @@
     // A page of stars. prop: book (size), open, page (0..1 = one turned leaf), stars (rise out of the page), lines (constellation is drawn)
     special: { dur: 6, pose(g, t) {
       const bk = win(t, 0.12, 5.95, 0.5, 0.45), op = win(t, 0.7, 5.35, 0.55, 0.55), up = win(t, 1.3, 4.35, 0.6, 0.6), w = win(t, 1.5, 4.0, 0.55, 0.5), pk = win(t, 3.95, 5.4, 0.5, 0.5), look = win(t, 0.35, 1.7, 0.4, 0.45);
-      const p = g.prop, y = 0.5 - pk * 0.6 + (1 - bk) * 0.14, wd = 0.82 + 0.42 * op, z = 42; p.book = bk; p.open = op; p.page = ease((t - 1.05) / 0.75) * (1 - ease((t - 4.75) / 0.6)); p.stars = up; p.lines = win(t, 2.0, 4.2, 1.0, 0.45); p.glint = up * (0.35 + 0.25 * sin(t * 1.6));
+      const p = g.prop, y = 0.5 - pk * 0.69 + (1 - bk) * 0.14, wd = 0.82 + 0.42 * op + 0.3 * pk, z = 42; p.book = bk; p.open = op; p.page = ease((t - 1.05) / 0.75) * (1 - ease((t - 5.5) / 0.3)); p.stars = up; p.lines = win(t, 2.0, 4.2, 1.0, 0.45); p.glint = up * (0.35 + 0.25 * sin(t * 1.6));
       onBody(g, 'L', -wd, y, z, bk, [0.8, 0.8, -0.1]); onBody(g, 'R', wd, y, z, bk, [0.8, 0.8, -0.1]);
       add(g, { pitch: 0.16, roll: -0.03 }, look); set(g, { lookX: 0.1, lookY: 0.8 }, look); // reads
       add(g, { pitch: -0.12, yaw: 0.36, roll: 0.06, brow: 0.45, wide: 0.15 }, w); set(g, { lookX: 0.6 + sin(t * 2.2) * 0.12, lookY: -0.5 }, w); eyes(g, 1.05, w); add(g, { form: 0.35 }, w); // watches
@@ -175,15 +175,15 @@
   const lag = (c, rest, S) => { const p = pull(c, rest, S, 0.8); return p.map((q, i) => [q[0] - rest[i][0], q[1] - rest[i][1]]); }; // how far a chain hangs behind its rest shape
   const P = {
     hairBack(r, L) {
-      const { S, mem: m, headC: h } = r, hy = r.headYaw, W = 77, rows = [-45, -12, 24, 62, 98, 133];
+      const { S, mem: m, headC: h } = r, hy = r.headYaw, W = 79, rows = [-45, -12, 24, 62, 99, 135];
       const cols = m.back.map((c, i) => { const u = (i - 3) / 3; return pull(c, rows.map((y, j) => {
         const k = ease((j - 0.4) / 3), a = r.head(u * W * cos(hy) - sin(hy) * 4, y, 0), b = r.body(u * W, D.neckY + (y - 24), -14), hx = lerp(h[0] + u * W, b[0], 0.55), hyy = h[1] + y; return [lerp(a[0], hx, k), lerp(a[1], hyy, k)]; }), S, 0.55); });
-      L.mesh('hairB', L.refine(rows.map((_, j) => cols.map((c) => c[j])), 14, 14), { tint: [0.9, 0.9, 0.94] });
+      L.mesh('hairB', L.refine(rows.map((_, j) => cols.map((c) => c[j])), 14, 14), { tint: [0.95, 0.95, 0.97] });
     },
     leg(r, L, k, tint) {
       const l = r.legs[k], fl = k === 'L', a = l.ankle, kn = l.knee, d = hypot(a[0] - kn[0], a[1] - kn[1]) || 1, u = [(a[0] - kn[0]) / d, (a[1] - kn[1]) / d], sh = min(1, d / 60), hide = 1 - ease((l.kneel - 0.5) / 0.4); // hidden by the skirt when she kneels
       L.limbTex('leg', l.j, 11.5, { k0: 0.05, k1: 0.45, uv: [0, 0, 1, 0.05], flip: fl, tint, alpha: hide }); L.limbTex('leg', l.j, 11.5, { k0: 0.42, k1: 1.04, uv: [0, 0, 1, 0.84], flip: fl, tint, alpha: hide });
-      const at = (q) => [a[0] + u[0] * q, a[1] + u[1] * q], gr = (1 - clamp(r.q.sit, 0, 1)) * (1 - clamp(r.q.air, 0, 1)), ty = l.toe[1] - 3, e = [(l.toe[0] - a[0]) * 0.8, l.toe[1] - a[1] - gr * 2.5 * Math.log(1 + Math.exp(ty / 2.5))]; // a foot on the floor stays flat instead of sinking in
+      const at = (q) => [a[0] + u[0] * q, a[1] + u[1] * q], gr = (1 - clamp(r.q.sit, 0, 1)) * (1 - clamp(r.q.air, 0, 1)), ty = l.toe[1] - 3, e = [(l.toe[0] - a[0]) * 0.45, l.toe[1] - a[1] - gr * 2.5 * Math.log(1 + Math.exp(ty / 2.5))]; e[1] = lerp(e[1], 23 + 3 * Math.log(1 + Math.exp((e[1] - 23) / 3)), gr); // a foot on the floor stays flat instead of sinking in
       L.strip('boot', [at(-25 * sh), at(-9 * sh), [a[0] + u[0] * 4 + e[0] * 0.18, a[1] + u[1] * 4 + e[1] * 0.18], [a[0] + e[0], a[1] + e[1] + 1]], 10.8, { flip: fl, tint, rows: 12, alpha: hide });
     },
     // Skirt.update of the engine with two additions: the waistband follows the bending torso, and kneeling spreads the hem in an arc on the floor
@@ -202,7 +202,7 @@
     },
     // torso point that breathes: the chest rises and widens a little
     chest: (r) => (x, y, z) => { const k = clamp((-y - 290) / 45, 0, 1); return r.body(x * (1 + r.breath * 0.014 * k), y - r.breath * 1.1 * k, z); },
-    torso(r, L, name, o) { L.patch(name, P.chest(r), { x: 0, y: -373.5, w: 55, h: 79, z: L.dome(14, 0) }, o); },
+    torso(r, L, name, o) { L.patch(name, P.chest(r), { x: 0, y: -373.5, w: 57, h: 80, z: L.dome(14, 0) }, o); },
     neck(r, L) { const a = r.body(0, -355, 9), b = r.head(0, 12, 3); L.strip('neck', [b, lerpP(b, a, 0.5), a], 7.6, { flip: true }); },
     // cardigan point: body above the hips, lies on the thighs below them
     cardP(r) {
@@ -218,7 +218,7 @@
     },
     cardigan(r, L, B, name, o = {}) { L.patch(name, B, { x: o.dx || 0, y: -366 + (o.dy || 0), w: 124, h: 168, rows: 14, cols: 12, z: L.dome(o.front === undefined ? 15 : o.front, -2) }, o); },
     pendant(r, L) { const B = P.chest(r), p = pull(r.mem.pend, [B(0, -361, 12), B(0, -345, 15), B(0, -329, 17)], r.S, 0.85); L.strip('pendant', p, 11, { flip: true, rows: 8 }); },
-    ribbon(r, L) { const B = P.chest(r), p = pull(r.mem.tie, [B(0, -363.5, 11), B(0, -350, 15), B(0, -334, 17), B(0, -317, 17)], r.S, 0.85); L.strip('ribbon', p, 14.5, { flip: true }); },
+    ribbon(r, L) { const B = P.chest(r), p = pull(r.mem.tie, [B(0, -363.5, 11), B(0, -350, 15), B(0, -334, 17), B(0, -317, 17)], r.S, 0.85); L.strip('ribbon', p, 13, { flip: true }); },
     // sleeve on a soft centre line: the elbow is a wide arc and the cloth narrows a little in the fold, so tight bends stay round.
     // When the arm folds flat the elbow can turn either way; both versions cross-fade around that point, so nothing pops.
     sleeve(r, L, k, o = {}) {
@@ -231,7 +231,7 @@
         }
         L.mesh('sleeve', g, { uv: [0, from, 1, 1], flip: k === 'R', alpha, tint: o.tint });
       };
-      const al = o.alpha === undefined ? 1 : o.alpha, x = ease((abs(da) - 2.75) / (PI - 2.75)) * 0.5; draw(da, al); if (x > 0.004) draw(da - 2 * PI * Math.sign(da), al * x);
+      const al = o.alpha === undefined ? 1 : o.alpha, x = ease((abs(da) - 2.98) / (PI - 2.98)) * 0.5; draw(da, al); if (x > 0.004) draw(da - 2 * PI * Math.sign(da), al * x);
     },
     hand(r, L, k, o = {}) { L.paintedHand(r, k, { w: 15, widths: { open: 23, fist: 16.5, point: 14, hold: 18 }, mirror: ['relax', 'fist', 'point', 'open'], ay: 0.02, ...o }); },
     locks(r, L) {
@@ -239,41 +239,49 @@
     },
     braid(r, L) {
       const p = pull(r.mem.braid, [r.head(22, -22, 13), r.head(27, -4, 9), [r.head(28, 14, 8)[0], r.head(28, 14, 8)[1]], [lerp(r.head(28, 34, 8)[0], r.headC[0] + 28, 0.7), lerp(r.head(28, 34, 8)[1], r.headC[1] + 34, 0.7)]], r.S, 0.75), n = p.length - 1, a = Math.atan2(p[n][1] - p[n - 1][1], p[n][0] - p[n - 1][0]) - PI / 2;
-      L.strip('braid', p, 3.3, { flip: true }); L.sprite('charm', p[n], 7, a * 0.6, { ax: 0.5, ay: 0.08 });
+      L.strip('braid', p, 4.1, { flip: true, uv: [0, 0, 1, 0.695] }); L.sprite('charm', p[n], 7, a * 0.6, { ax: 0.5, ay: 0.08 });
     },
     face(r, L) {
-      L.headPatch(r, 'head', { y: -31.3, w: 51, h: 59.3 }, { mask: 1 }); const bl = clamp(r.q.blush, 0, 1);
-      for (const s of [-1, 1]) L.onFace(r, 'fxBlush', s * 12.5, 11.5, 15, { h: 9.5, alpha: bl * 0.62, masked: 1 });
-      L.headPatch(r, 'hairFront', { y: -41, w: 70, h: 78, lift: 1 }, { masked: 1, tint: [0.42, 0.2, 0.26], alpha: 0.2 }); // fringe shadow
-      for (const s of [-1, 1]) L.paintedEye(r, s, { x: 11.2, y: 4, w: 17.4, h: 11, irisW: 9.2, irisAspect: 1.03, irisY: 0.5, lookX: 1.9, lookY: 0.9 });
-      L.paintedMouth(r, { y: 18.6, closedW: 5.5, openW: 7.6, oW: 4.6, sadW: 5.2 });
+      L.headPatch(r, 'head', { y: -31.3, w: 51, h: 59.3 }, { mask: 1 }); const q = r.q, bl = clamp(q.blush, 0, 1), over = clamp((r.prop.askew || 0) * 1.4 + ((r.prop.slip || 0) - 0.3) * 1.6, 0, 1);
+      for (const s of [-1, 1]) L.onFace(r, 'fxBlush', s * 13.5, 12, 11, { h: 6.4, alpha: ease((bl - 0.3) / 0.5) * 0.85, masked: 1 });
+      L.headPatch(r, 'fxFringe', { y: -42, w: 69, h: 79, lift: 1 }, { masked: 1, alpha: 0.42 }); // flat fringe shadow
+      P.rims(r, L, 1); // the rim runs behind the lashes, so the glasses frame the eyes and never hide them
+      for (const s of [-1, 1]) { // the iris sits in the middle of the painted white, which lies towards the nose
+        const e = Object.create(r, { q: { value: { ...q, lookX: clamp(q.lookX, -1.2, 1.2) * 0.62 - s * 0.36 } } });
+        L.paintedEye(e, s, { x: 11.8, y: 3.6, w: 16, mirror: true, irisW: 8.4, irisAspect: 1.08, irisY: 1.2, lookX: 2.4, lookY: 0.8, closedY: 6.2, happyY: 4.6, closedW: 13.5, happyW: 13.5 });
+      }
+      if (over > 0.01) P.rims(r, L, over); // slipped down or knocked askew they do cross the eyes
+      L.paintedMouth(r, { y: 19, closedW: 5.4, openW: 7, oW: 3.9, sadW: 4.6 });
     },
-    glasses(r, L) { // turn with the face; slip = slide down, askew = crooked, glint = light band running over the lenses
-      const p = r.prop, as = p.askew || 0, y = 6.6 + (p.slip || 0) * 3.4 + as * 2.4, x = as * 1.2, o = { a: as * 0.27, n: 8, dz: 2.5 }, u = clamp(p.glint || 0, 0, 1);
-      L.onFace(r, 'glasses', x + 0.4, y + 1.3, 41, { ...o, dz: 0, tint: [0.25, 0.1, 0.14], alpha: 0.16, masked: 1 }); L.onFace(r, 'fxLens', x, y, 41, { ...o, mask: 4, alpha: 0.07 });
-      for (const s of [-1, 1]) L.onFace(r, 'fxGlint', x + s * 10.6 - 13 + u * 26 + r.headYaw * 9, y, 16, { ...o, h: 15, masked: 4, alpha: 0.1 + 0.6 * sin(PI * u) });
-      for (const al of [1, 0.6]) L.onFace(r, 'glasses', x, y, 41, { ...o, alpha: al }); // twice: the thin silver rim stays visible at desktop size
+    // glasses turn with the face; slip = slide down, askew = crooked
+    lens: (r) => { const p = r.prop, as = p.askew || 0; return { x: as * 1.2, y: 6.7 + (p.slip || 0) * 3.4 + as * 2.4, o: { a: as * 0.27, n: 8, dz: 2.5 } }; },
+    rims(r, L, alpha) { const { x, y, o } = P.lens(r); L.onFace(r, 'glassesBold', x, y, 46, { ...o, alpha }); },
+    glint(r, L) { // light band running over the lenses
+      const { x, y, o } = P.lens(r), u = clamp(r.prop.glint || 0, 0, 1); L.onFace(r, 'fxLens', x, y, 46, { ...o, mask: 4, alpha: 0.05 });
+      for (const s of [-1, 1]) L.onFace(r, 'fxGlint', x + s * 12 - 14 + u * 28 + r.headYaw * 9, y, 16, { ...o, h: 17, masked: 4, alpha: 0.6 * sin(PI * u) });
     },
     hairFront(r, L) { // the long side strands lag behind the head
       const l = r.mem.side.map((c, i) => { const s = i ? 1 : -1; return lag(c, [r.head(s * 27, 0, 4), r.head(s * 27, 16, 4), r.head(s * 25, 34, 4)], r.S); }), H = r.head;
-      L.headPatch({ head: (x, y, z) => { const p = H(x, y, z), v = clamp(y / 17, 0, 1.999), i = Math.floor(v), f = v - i, k = clamp(x / 44 + 0.5, 0, 1), q = (n) => lerp(lerp(l[0][i][n], l[0][i + 1][n], f), lerp(l[1][i][n], l[1][i + 1][n], f), k); return [p[0] + q(0), p[1] + q(1), p[2]]; }, faceZ: r.faceZ }, 'hairFront', { y: -43.7, w: 70, h: 78, lift: 3 });
-      for (const s of [-1, 1]) L.paintedBrow(r, s, { x: 11.3, y: -5.8, w: 12.4, alpha: 0.85, lift: 2.6, tilt: 0.3 });
+      L.headPatch({ head: (x, y, z) => { const p = H(x, y, z), v = clamp(y / 17, 0, 1.999), i = Math.floor(v), f = v - i, k = clamp(x / 44 + 0.5, 0, 1), q = (n) => lerp(lerp(l[0][i][n], l[0][i + 1][n], f), lerp(l[1][i][n], l[1][i + 1][n], f), k); return [p[0] + q(0), p[1] + q(1), p[2]]; }, faceZ: r.faceZ }, 'hairFront', { y: -43.7, w: 69, h: 79, lift: 3 });
+      for (const s of [-1, 1]) L.paintedBrow(r, s, { x: 11.6, y: -5.8, w: 12.6, mirror: true, alpha: 0.9, lift: 2.6, tilt: 0.06 });
     },
     // book seen from outside (she reads it); closed and open pictures blend while the cover swings
     book(r, L) {
       const p = r.prop, k = p.book || 0; if (k < 0.01) return; const o = clamp(p.open || 0, 0, 1), a = r.arms.L.wrist, b = r.arms.R.wrist, z = ease(k), c = lerpP(a, b, 0.5), an = clamp(Math.atan2(b[1] - a[1], b[0] - a[0]), -0.4, 0.4) * z, al = ease(k * 1.7), by = c[1] + 12, H = 50 * z, up = [sin(an), -cos(an)], base = [c[0], by], top = [base[0] + up[0] * H, base[1] + up[1] * H];
-      r.bookTop = top; const st = p.stars || 0, oo = ease((o - 0.12) / 0.5);
-      if (st > 0.01) L.sprite('fxGlow', [top[0], top[1] + 4], 92 * z, 0, { alpha: st * 0.8 });
+      r.mem.bookTop = r.bookTop = top; const oo = ease((o - 0.12) / 0.5);
       const pg = clamp(p.page || 0, 0, 1), turn = sin(PI * pg) * oo; // one leaf swings over from right to left behind the cover
       if (turn > 0.01) { const ph = PI * pg, g = []; for (let j = 0; j <= 3; j++) { const row = []; for (let i = 0; i <= 5; i++) { const u = i / 5, x = cos(ph) * 30 * u, y = -sin(ph) * (15 * u + 5 * sin(u * PI)) - 1; row.push([top[0] + (x * cos(an)) * z, top[1] + (y + x * sin(an)) * z + j * 7 * z]); } g.push(row); } L.mesh('page', g, { alpha: min(1, turn * 4) * al }); }
       const cw = lerp(39, 31, ease(o * 1.6)) * z, ow = lerp(42, 68, ease(o)) * z;
       if (oo > 0) L.sprite('bookOpen', base, ow, an, { h: 52 * z, ax: 0.5, ay: 0.95, alpha: al * min(1, oo * 1.6) });
       if (oo < 1) L.sprite('bookClosed', base, cw, an, { h: 48.5 * z, ax: 0.5, ay: 0.98, alpha: al * (1 - ease((oo - 0.45) / 0.55)) });
     },
-    // a little patch of night sky carries the stars, so they read on any desktop
+    // light from the pages falls on blouse and cardigan only (drawn before hair and sleeves)
+    glow(r, L) { const k = (r.prop.stars || 0) * ease(r.prop.book || 0), t = r.mem.bookTop; if (k > 0.01 && t) for (const m of [5, 6]) L.sprite('fxGlow', [t[0], t[1] + 4], 88, 0, { alpha: k * 0.75, masked: m }); },
+    // a round window of night sky behind her carries the stars, so they read on any desktop
+    skyAt: (r) => r.body(97, -418, 0),
+    sky(r, L) { const k = r.prop.stars || 0; if (k > 0.01) L.sprite('fxSky', P.skyAt(r), 100 * (0.8 + 0.2 * ease(k)), 0, { alpha: ease(k) }); },
     stars(r, L) {
-      const p = r.prop, k = p.stars || 0; if (k < 0.01) return; const from = r.bookTop || r.arms.R.wrist, m = r.body(78, -418, 20), t = r.t;
-      L.sprite('fxSky', m, 104, 0, { alpha: ease(k) });
+      const p = r.prop, k = p.stars || 0; if (k < 0.01) return; const from = r.bookTop || r.arms.R.wrist, m = P.skyAt(r), t = r.t;
       const pos = LYRA.p.map((q, i) => { const u = ease(k * 1.7 - i * 0.14); return [lerp(from[0], m[0] + q[0], u) + sin(u * PI) * (i % 2 ? 9 : -6) + sin(t * 1.3 + i) * 0.8, lerp(from[1], m[1] + q[1], Math.pow(u, 0.8)) + cos(t * 1.1 + i * 2) * 0.8, q[2] * ease(u * 2.5)]; });
       const ln = (p.lines || 0) * LYRA.l.length; LYRA.l.forEach(([a, b], i) => { const u = clamp(ln - i, 0, 1); if (u > 0) L.strip('fxWhite', [pos[a], lerpP(pos[a], pos[b], u * 0.5), lerpP(pos[a], pos[b], u)], 0.55, { rows: 2, tint: [0.72, 0.84, 1], alpha: 0.75 * min(1, u * 3) }); });
       pos.forEach((q, i) => { if (q[2] > 0.2) L.sprite(i % 3 === 1 ? 'starBlue' : 'starGold', q, q[2] * (1 + 0.14 * sin(t * 4 + i * 1.7)), sin(t * 1.4 + i) * 0.12); });
@@ -294,17 +302,17 @@
       const far = {}, high = {}, B = P.cardLag(r);
       for (const [k, s] of [['L', -1], ['R', 1]]) { far[k] = ease((r.q.bodyYaw * s - 0.22) / 0.25); high[k] = ease((-r.arms[k].wrist[1] + r.body(0, -300, 0)[1]) / 26); } // far arm: behind the body when turned. high: forearm in front of face and hair. Both cross-fade.
       const arm = (k, o) => { P.hand(r, L, k, o); P.sleeve(r, L, k, o); };
-      P.dizzy(r, L, true); P.hairBack(r, L); P.cardigan(r, L, B, 'cardigan', { front: 0, tint: [0.72, 0.7, 0.78] });
+      P.sky(r, L); P.dizzy(r, L, true); P.hairBack(r, L); P.cardigan(r, L, B, 'cardigan', { front: 0, tint: [0.92, 0.92, 0.96] });
       for (const k of ['L', 'R'].sort((a, b) => r.legs[a].z - r.legs[b].z)) P.leg(r, L, k, r.legs[k].z < r.legs[k === 'L' ? 'R' : 'L'].z - 4 ? [0.86, 0.86, 0.9] : undefined);
       for (const k of ['R', 'L']) if (far[k] > 0) arm(k, { tint: [0.84, 0.82, 0.88] });
       P.skirt(r, L, { mask: 5 }); P.torso(r, L, 'torso'); P.neck(r, L); P.torso(r, L, 'torsoFront', { mask: 5 }); P.pendant(r, L); P.ribbon(r, L);
-      P.cardigan(r, L, B, 'cardiganFront', { dy: 3, tint: [0.08, 0.06, 0.2], alpha: 0.22, masked: 5 }); P.cardigan(r, L, B, 'cardiganFront', { mask: 6 });
+      P.cardigan(r, L, B, 'fxCardShade', { dy: 3, alpha: 0.4, masked: 5 }); P.cardigan(r, L, B, 'cardiganFront', { mask: 6 }); P.glow(r, L);
       for (const k of ['R', 'L']) if (far[k] < 1) arm(k, { alpha: 1 - far[k] });
-      P.locks(r, L); P.face(r, L); P.glasses(r, L); P.hairFront(r, L); P.braid(r, L); P.dizzy(r, L, false);
+      P.locks(r, L); P.face(r, L); P.glint(r, L); P.hairFront(r, L); P.braid(r, L); P.dizzy(r, L, false);
       for (const k of ['R', 'L']) { const a = high[k] * (1 - far[k]); if (a > 0) { P.hand(r, L, k, { alpha: a }); P.sleeve(r, L, k, { alpha: a, from: 0.42 }); } }
       P.trace(r, L); P.book(r, L); const bk = ease(((r.prop.book || 0) - 0.3) / 0.5); if (bk > 0) for (const k of ['R', 'L']) { P.hand(r, L, k, { alpha: bk }); P.sleeve(r, L, k, { alpha: bk, from: 0.6 }); }
       P.stars(r, L);
-      return { special: r.body(78, -418, 20) };
+      return { special: P.skyAt(r) };
     },
   });
 })();

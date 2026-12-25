@@ -4,6 +4,7 @@
 //   npx electron tools/preview.js <model> --face [--only a,b]      close-up of the head
 //   npx electron tools/preview.js <model> --strip special          10 frames through one state or motion
 //   npx electron tools/preview.js <model> --smooth                 plays every transition at 60 fps and reports jumps
+//   npx electron tools/preview.js <model> --real --only idle,sit    exactly the size the app shows on a desktop (judge the art here)
 //   add --bg dark for a dark background. Output: test-out/preview/<model>-*.png (paths are printed)
 const { app, BrowserWindow } = require('electron');
 const fs = require('fs'), path = require('path'), os = require('os');
@@ -20,11 +21,11 @@ app.whenReady().then(async () => {
     const pd = path.join(__dirname, '..', 'characters', id, 'parts'), parts = {}; // painted layers
     if (fs.existsSync(pd)) for (const f of fs.readdirSync(pd)) if (/\.png$/i.test(f)) parts[path.parse(f).name] = 'data:image/png;base64,' + fs.readFileSync(path.join(pd, f)).toString('base64');
     await w.webContents.executeJavaScript(`(async (P) => { const I = {}; await Promise.all(Object.entries(P).map(([k, u]) => new Promise((ok, no) => { const i = new Image(); i.onload = () => { I[k] = i; ok(); }; i.onerror = () => no(new Error('bad image ' + k)); i.src = u; }))); if (Object.keys(I).length) Live.setTextures(${JSON.stringify(id)}, I); })(${JSON.stringify(parts)})`);
-    const o = { id, only: opt('only'), face: !!opt('face'), strip: opt('strip'), smooth: !!opt('smooth'), dark: opt('bg') === 'dark' };
+    const o = { id, only: opt('only'), face: !!opt('face'), strip: opt('strip'), smooth: !!opt('smooth'), real: !!opt('real'), dark: opt('bg') === 'dark' };
     const r = await w.webContents.executeJavaScript(`${smooth.toString()}\n(${page.toString()})(${JSON.stringify(o)})`);
     if (o.smooth) { console.log(r.text); app.exit(r.bad ? 1 : 0); return; }
     const dir = path.join(__dirname, '..', 'test-out', 'preview'); fs.mkdirSync(dir, { recursive: true });
-    const f = path.join(dir, `${id}-${o.strip ? 'strip-' + o.strip : (o.face ? 'face' : 'sheet') + (o.only ? '-' + String(o.only).split(',')[0] : '')}.png`);
+    const f = path.join(dir, `${id}-${o.strip ? 'strip-' + String(o.strip).replace(/[^a-z0-9_-]/gi, '') : (o.face ? 'face' : 'sheet') + (o.real ? '-real' : '') + (o.only ? '-' + String(o.only).split(',')[0].replace(/[^a-z0-9_-]/gi, '') : '') + (o.dark ? '-dark' : '')}.png`);
     fs.writeFileSync(f, Buffer.from(r.png.split(',')[1], 'base64')); console.log('wrote', f); console.log('cells', r.names.join(' ')); console.log('draw ms per frame (2x scale):', r.ms.toFixed(2)); if (r.problems.length) { console.log('PROBLEMS', r.problems.join('; ')); code = 1; }
   } catch (e) { console.log('ERROR', e.message || e); code = 1; }
   app.exit(code);
@@ -44,7 +45,7 @@ function page(o) {
   for (const n of Object.keys(model.motions || {})) S['m:' + n] = { run: model.motions[n].dur * 0.5, motion: n };
   let names = o.strip ? Array(10).fill(o.strip) : o.only ? String(o.only).split(',') : Object.keys(S);
   names = names.map((n) => (S[n] ? n : 'm:' + n)); const bad = names.filter((n) => !S[n]); if (bad.length) throw new Error('unknown cell ' + bad + '. Known: ' + Object.keys(S).join(' '));
-  const Z = o.face ? 3.2 : o.only || names.length <= 6 ? 1.5 : o.strip ? 0.8 : 0.75, cw = o.face ? 460 : Math.round(W * Z), ch = o.face ? 460 : Math.round(H * Z), cols = o.face ? Math.min(4, names.length) : o.strip ? 5 : Math.min(names.length, o.only ? 4 : 7);
+  const Z = o.real ? 1 : o.face ? 3.2 : o.only || names.length <= 6 ? 1.5 : o.strip ? 0.8 : 0.75, cw = o.face ? 460 : Math.round(W * Z), ch = o.face ? 460 : Math.round(H * Z), cols = o.face ? Math.min(4, names.length) : o.strip ? 5 : Math.min(names.length, o.only ? 4 : 7);
   const c = document.getElementById('c'); c.width = cw * cols; c.height = ch * Math.ceil(names.length / cols); const x = c.getContext('2d'); x.fillStyle = o.dark ? '#22262e' : '#e9edf2'; x.fillRect(0, 0, c.width, c.height);
   const problems = []; let ms = 0, nf = 0; const tmp = document.createElement('canvas'); tmp.width = W * 2; tmp.height = H * 2; const tx = tmp.getContext('2d', { willReadFrequently: true });
   names.forEach((n, i) => {
