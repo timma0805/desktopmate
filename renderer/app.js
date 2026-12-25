@@ -435,7 +435,7 @@
       ctx.fillStyle = 'rgba(20,10,40,0.2)'; ctx.beginPath(); ctx.ellipse(W / 2, FEET + 1, isLive() ? 46 : 50, 7, 0, 0, Math.PI * 2); ctx.fill();
     }
     ctx.save(); ctx.translate(W / 2, FEET);
-    if (character.type === 'live') { if (actor) { ctx.translate(0, 0); if (p.squash > 0.002) ctx.scale(1 + p.squash * 0.22, 1 - p.squash * 0.3); actor.draw(ctx); const a = actor.anchors.special; const want = H - FEET - actor.anchors.top[1] + 32; bubbleY += (clamp(want, 200, H - 70) - bubbleY) * 0.14; document.documentElement.style.setProperty('--bb', bubbleY.toFixed(1)); starPos = { x: W / 2 + a[0], y: FEET + a[1] }; } }
+    if (character.type === 'live') { if (actor) { ctx.translate(0, 0); if (p.squash > 0.002) ctx.scale(1 + p.squash * 0.22, 1 - p.squash * 0.3); actor.draw(ctx); const a = actor.anchors.special; const want = H - FEET - actor.anchors.top[1] + 32; bubbleY += (clamp(want, 200, H - 10 - Math.max(30, bubble.offsetHeight / scale)) - bubbleY) * 0.14; document.documentElement.style.setProperty('--bb', bubbleY.toFixed(1)); starPos = { x: W / 2 + a[0], y: FEET + a[1] }; } }
     else if (character.type === 'builtin') {
       ctx.scale(facing, 1);
       const sp = window.drawLumi(ctx, p, t);
