@@ -105,7 +105,7 @@
       // walk exactly as fast as the feet push back, so they do not slide
       const m = new Live.Actor(id); let lo = 1e9, hi = -1e9;
       for (let i = 0; i < 300; i++) { m.update(1 / 60, { st: 'walk', stT: i / 60, facing: 1, walkPhase: i * 9 / 60, talk: 0, lookX: 0, lookY: 0, dx: 0, dy: 0 }); if (i > 120) { const x = Live.solve(m.D, m.q).legs.L.ankle[0]; lo = Math.min(lo, x); hi = Math.max(hi, x); } }
-      walkSpeed = clamp(2 * (hi - lo) * 9 * 0.62 / (2 * Math.PI), 40, 190);
+      walkSpeed = Number(ch.walkSpeed) || clamp(2 * (hi - lo) * 9 * 0.62 / (2 * Math.PI), 40, 190);
       actor = new Live.Actor(id);
     })().catch((e) => errors.push('live: ' + e.message));
   }
@@ -286,7 +286,9 @@
       case 'fall': {
         if (stT <= dt * 1.5) { fallFrom = pos.y; const f = pos.y + FEET * scale, x = feetX(); let to = floorY(); if (settings.perch !== false) for (const s of platforms) if (x > s.x1 + 14 && x < s.x2 - 14 && s.y >= f) to = Math.min(to, s.y - FEET * scale); fallHigh = to - pos.y > 240 * scale; }
         const prevFeet = pos.y + FEET * scale;
-        vel.y += 2600 * scale * dt; pos.y += vel.y * dt; pos.x = clamp(pos.x + vel.x * dt, minX(), maxX());
+        const F = character.fall || {}; // a light character falls slowly: character.json "fall": { gravity, max, soft }
+        vel.y = Math.min(vel.y + 2600 * (F.gravity || 1) * scale * dt, (F.max || 1e5) * scale); if (F.soft) vel.x *= Math.pow(0.25, dt);
+        pos.y += vel.y * dt; pos.x = clamp(pos.x + vel.x * dt, minX(), maxX());
         const newFeet = pos.y + FEET * scale, fx = feetX(), base = floorY();
         let land = null;
         if (settings.perch !== false) for (const s of platforms) {
@@ -297,7 +299,7 @@
         if (land) support = { id: land.id, wx: land.wx };
         const gy = land ? land.y - Math.round(FEET * scale) : base;
         if (land || pos.y >= base) {
-          pos.y = gy; p.squash = clamp(vel.y / 5000, 0.08, 0.3); vel.x = vel.y = 0; sfx.thud(); setState('land'); if (isLive() && !firstLanding) { if (actor) actor.play(fallHigh ? 'dropHigh' : 'dropLow'); say(fallHigh ? 'drophigh' : 'droplow', { noMotion: true }); }
+          pos.y = gy; p.squash = F.soft ? 0 : clamp(vel.y / 5000, 0.08, 0.3); vel.x = vel.y = 0; if (!F.soft) sfx.thud(); setState('land'); if (isLive() && !firstLanding) { if (actor) actor.play(fallHigh ? 'dropHigh' : 'dropLow'); say(fallHigh ? 'drophigh' : 'droplow', { noMotion: true }); }
         }
         sendPos(); break;
       }
@@ -449,6 +451,10 @@
       if (st === 'spell') starPos = { x: W / 2, y: FEET - 250 };
     }
     ctx.restore();
+    if (character.type === 'live' && actor && settings.rim !== false) { // thin light rim, so dark hair and clothes stay readable on a dark desktop
+      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'destination-over';
+      ctx.shadowColor = 'rgba(255,255,255,0.85)'; ctx.shadowBlur = 2.4 * scale * dpr; ctx.drawImage(canvas, 0, 0); ctx.restore();
+    }
     for (const q of particles) {
       const a = 1 - q.age / q.life;
       ctx.globalAlpha = clamp(a * 1.4, 0, 1);
@@ -516,7 +522,7 @@
   mate.on('platforms', setPlatforms);
   mate.on('env', (e) => { env = e; pos.x = e.x; pos.y = e.y; sentX = sentY = null; });
   mate.on('settings', (s) => { const old = settings; settings = s; if (s.scale !== old.scale) resize(); if (!s.voice) stopVoice(); });
-  mate.on('character', (ch) => { stopVoice(); loadCharacter(ch); if (ch.type === 'live') { setState('idle'); liveReady.then(() => { if (character !== ch) return; perform('greet'); say('greet', { noMotion: true }); interact(); }); return; } setState('wave'); if (starPos) sparkle(W / 2, FEET - 150, 18, 160); say('greet'); interact(); });
+  mate.on('character', (ch) => { stopVoice(); loadCharacter(ch); firstLanding = false; /* the switch itself greets */ if (ch.type === 'live') { setState('idle'); liveReady.then(() => { if (character !== ch) return; perform('greet'); say('greet', { noMotion: true }); interact(); }); return; } setState('wave'); if (starPos) sparkle(W / 2, FEET - 150, 18, 160); say('greet'); interact(); });
   mate.on('action', (a) => {
     if (a === 'say') { interact(); say('idle'); }
     if (a === 'spell') castSpell();
@@ -676,7 +682,7 @@
       hush(); click(); await wait(1); check('wakes up with her own motion', st === 'wake' && actor.motion && actor.motion.name === 'wake'); await S('08-wake'); await wait(actor.model.motions.wake.dur + 0.2); check('awake again', st !== 'wake' && st !== 'sleep', st);
       const carry = async (h, shot) => { hush(); actor.stop(); setState('drag'); for (let i = 0; i < 20; i++) { pos.y += (floorY() - h * scale - pos.y) * 0.25; dragVx = Math.sin(i / 3) * 300; sendPos(); await wait(0.03); } if (shot) await S(shot); dragAng = 0; vel.x = vel.y = 0; setState('fall'); let n = 0; while (st === 'fall' && n++ < 100) await wait(0.02); await wait(0.45); };
       await quiet(); await carry(90, '09-drag'); check('drop from low', actor.motion && actor.motion.name === 'dropLow', actor.motion && actor.motion.name); await S('10-droplow'); await wait(1.8);
-      await quiet(); await carry(Math.min(420, (env.wa.height - 100) / scale - 200)); check('drop from high', actor.motion && actor.motion.name === 'dropHigh', actor.motion && actor.motion.name); await S('11-drophigh'); await wait(3.2); check('recovers after a high drop', st === 'idle' || st === 'act', st);
+      await quiet(); await carry(Math.min(420, (env.wa.height - 100) / scale - 200)); check('drop from high', actor.motion && actor.motion.name === 'dropHigh', actor.motion && actor.motion.name); await S('11-drophigh'); await wait(Math.max(3.2, actor.model.motions.dropHigh.dur + 0.3)); check('recovers after a high drop', st === 'idle' || st === 'act', st);
       await quiet(); const fx = feetX(), py = floorY() + FEET * scale - 230; setPlatforms([{ id: 21, wx: fx - 220, x1: fx - 220, x2: fx + 220, y: py }]); pos.y = floorY() - 330; sendPos(); setState('fall'); await wait(2.6);
       hush(); check('sits on a window', !!support && actor.q.sit > 0.9, { sit: actor.q.sit }); await S('12-sit'); perform('sit1'); await wait(1.4); await S('13-sit1'); await quiet(); nap(); await wait(2.6); await S('14-sit-sleep'); setPlatforms([]); await wait(2.2);
       await quiet(); const e1 = await mate.test.env(); check('window follows position', Math.abs(e1.y - Math.round(pos.y)) <= 1);

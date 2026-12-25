@@ -13,7 +13,7 @@ const CHAR_DIR = path.join(__dirname, 'characters');
 const SETTINGS_FILE = path.join(__dirname, 'settings.json');
 const TEST_OUT = path.join(__dirname, 'test-out', PART || '.');
 
-const DEFAULTS = { character: 'lumi', scale: 1, voice: true, sounds: true, walk: true, perch: true, lang: 'zh' };
+const DEFAULTS = { character: 'lumi', scale: 1, voice: true, sounds: true, walk: true, perch: true, lang: 'zh', rim: true };
 let settings = { ...DEFAULTS };
 if (!SELFTEST) {
   try { settings = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8')) }; } catch (_) {}
@@ -41,7 +41,7 @@ function listCharacters() {
   try {
     for (const d of fs.readdirSync(CHAR_DIR, { withFileTypes: true })) {
       if (!d.isDirectory()) continue;
-      if (d.name.startsWith('_')) continue;
+      if (d.name.startsWith('_') || fs.existsSync(path.join(CHAR_DIR, d.name, '.wip'))) continue; // a .wip file hides a character that is still being built
       let name = d.name;
       try { name = JSON.parse(fs.readFileSync(path.join(CHAR_DIR, d.name, 'character.json'), 'utf8')).name || d.name; } catch (_) {}
       out.push({ id: d.name, name });
@@ -62,7 +62,7 @@ function loadCharacter(id) {
   };
   // a live character: a model in renderer/live plus painted layers in parts/ and its voice script in lines.json
   if (ch.type === 'live') {
-    ch.height = Number(cfg.height) || 440; ch.parts = {};
+    ch.height = Number(cfg.height) || 440; ch.parts = {}; ch.fall = cfg.fall || null; ch.walkSpeed = cfg.walkSpeed || null;
     try { ch.script = JSON.parse(fs.readFileSync(path.join(dir, 'lines.json'), 'utf8')); } catch (e) { ch.script = []; console.log('lines.json could not be read:', e.message); }
     try { for (const f of fs.readdirSync(path.join(dir, 'parts'))) if (/\.png$/i.test(f)) ch.parts[path.parse(f).name] = 'data:image/png;base64,' + fs.readFileSync(path.join(dir, 'parts', f)).toString('base64'); } catch (_) {}
     ch.clips = {}; // line id -> sound file
@@ -211,6 +211,7 @@ function buildMenu() {
     { label: alarmAt ? `Timer (${Math.max(1, Math.round((alarmAt - Date.now()) / 60000))} min left)` : 'Timer', submenu: [...[5, 15, 25, 45, 60].map((m) => ({ label: `${m} minutes`, click: () => setAlarm(m) })), { type: 'separator' }, { label: 'Cancel timer', enabled: !!alarmAt, click: () => setAlarm(0) }] },
     { label: 'Size', submenu: [['Small', 0.7], ['Medium', 1], ['Large', 1.35]].map(([label, sc]) => ({ label, type: 'radio', checked: settings.scale === sc, click: () => setScale(sc) })) },
     { label: 'Sit on windows', type: 'checkbox', checked: settings.perch, click: (m) => { set('perch', m.checked); send('platforms', m.checked ? lastPlatforms : []); } },
+    { label: 'Light outline (for dark desktops)', type: 'checkbox', checked: settings.rim !== false, click: (m) => set('rim', m.checked) },
     { label: 'Walk around', type: 'checkbox', checked: settings.walk, click: (m) => set('walk', m.checked) },
     { label: 'Voice', type: 'checkbox', checked: settings.voice, click: (m) => set('voice', m.checked) },
     { label: 'Sound effects', type: 'checkbox', checked: settings.sounds, click: (m) => set('sounds', m.checked) },

@@ -5,7 +5,8 @@ from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.formatting.rule import FormulaRule
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); out = os.path.join(root, 'Voice script.xlsx')
-CHARS = [('mikan', 'Cute', 'F2A65A', 'FFF4E8'), ('reika', 'Glamorous', '8E2F48', 'FBEEF1'), ('sayo', 'Quiet', '4A5A8C', 'EEF1F9')]
+CHARS = [('mikan', 'Cute', 'D98A2B', 'FFF4E8'), ('reika', 'Sexy', '8E2F48', 'FBEEF1'), ('sayo', 'Quiet', '4A5A8C', 'EEF1F9'), ('nemu', 'Sleepy genius', '3E8FB0', 'EAF6FA')]
+CHARS = [c for c in CHARS if os.path.exists(os.path.join(root, 'characters', c[0], 'lines.json'))]
 WHEN = {'greet': 'App starts, or you switch to her', 'morning': 'App starts, 05:00-11:59', 'afternoon': 'App starts, 12:00-17:59', 'evening': 'App starts, 18:00-22:59', 'late': 'App starts or idle, 23:00-04:59', 'click': 'You click her', 'pat': 'You stroke her head with the mouse', 'idle': 'She talks by herself now and then', 'walk': 'She starts walking', 'sit': 'She is sitting on a window', 'drag': 'You pick her up', 'droplow': 'You drop her from a low height', 'drophigh': 'You drop her from a high place', 'sleep': 'She falls asleep', 'wake': 'You wake her up', 'special': 'Double-click: her unique interaction', 'alarm': 'The timer you set has ended'}
 HEAD = [('No.', 5), ('Audio file name', 17), ('When it plays', 33), ('Japanese (record this)', 62), ('English', 46), ('中文 (廣東話)', 44), ('Emotion', 18), ('Direction for the voice', 36), ('Animation', 13), ('Length guide (s)', 13), ('Status', 12), ('Notes', 24)]
 F = 'Arial'; thin = Side(style='thin', color='D9D9D9'); box = Border(left=thin, right=thin, top=thin, bottom=thin)
